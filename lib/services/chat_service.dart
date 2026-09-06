@@ -1,6 +1,7 @@
 import 'package:socket_io_client/socket_io_client.dart' as IO;
 import '../core/network/api_client.dart';
 import '../core/network/api_endpoints.dart';
+import '../core/network/token_store.dart';
 import '../models/message_model.dart';
 
 class ChatService {
@@ -10,7 +11,9 @@ class ChatService {
   ChatService(this._apiClient);
 
   // Initialize socket connection
-  void initSocket(String conversationId, Function(MessageModel) onMessageReceived) {
+  void initSocket(
+      String conversationId, Function(MessageModel) onMessageReceived,
+      {Function(Map<String, dynamic>)? onMessagesRead}) {
     if (_socket != null) {
       _socket?.disconnect();
       _socket?.dispose();
@@ -20,6 +23,7 @@ class ChatService {
       ApiEndpoints.socketUrl,
       IO.OptionBuilder()
           .setTransports(['websocket'])
+          .setAuth({'token': TokenStore.token})
           .enableAutoConnect()
           .enableForceNewConnection() // Fix socket caching issues
           .build(),
@@ -41,6 +45,13 @@ class ChatService {
       if (data != null) {
         final message = MessageModel.fromJson(data);
         onMessageReceived(message);
+      }
+    });
+
+    // Handle read receipts
+    _socket?.on('messagesRead', (data) {
+      if (data != null && onMessagesRead != null) {
+        onMessagesRead(data);
       }
     });
 
@@ -84,11 +95,21 @@ class ChatService {
   // Get historic messages for room
   Future<List<MessageModel>> getMessages(String conversationId) async {
     try {
-      final response = await _apiClient.get(ApiEndpoints.messages(conversationId));
+      final response =
+          await _apiClient.get(ApiEndpoints.messages(conversationId));
       final List list = response.data['data'] ?? [];
       return list.map((item) => MessageModel.fromJson(item)).toList();
     } catch (e) {
       rethrow;
+    }
+  }
+
+  // Mark all messages as read
+  Future<void> markMessagesRead(String conversationId) async {
+    try {
+      await _apiClient.put('${ApiEndpoints.messages(conversationId)}/read');
+    } catch (e) {
+      print('Failed to mark messages as read: $e');
     }
   }
 }

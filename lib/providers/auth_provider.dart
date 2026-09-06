@@ -2,9 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/network/api_client.dart';
 import '../services/auth_service.dart';
 import '../models/user_model.dart';
-import '../models/profile_model.dart';
 import 'profile_provider.dart';
 import 'proposal_provider.dart';
+import '../services/push_notification_service.dart';
 
 // 1. ApiClient Provider
 final apiClientProvider = Provider<ApiClient>((ref) => ApiClient());
@@ -12,6 +12,11 @@ final apiClientProvider = Provider<ApiClient>((ref) => ApiClient());
 // 2. Services Providers
 final authServiceProvider = Provider<AuthService>((ref) {
   return AuthService(ref.watch(apiClientProvider));
+});
+
+final pushNotificationServiceProvider =
+    Provider<PushNotificationService>((ref) {
+  return PushNotificationService(ref.watch(apiClientProvider));
 });
 
 // 3. Auth State Class
@@ -42,7 +47,8 @@ class AuthState {
       isLoading: isLoading ?? this.isLoading,
       errorMessage: errorMessage, // Reset if null
       isAuthenticated: isAuthenticated ?? this.isAuthenticated,
-      isOnboardingCompleted: isOnboardingCompleted ?? this.isOnboardingCompleted,
+      isOnboardingCompleted:
+          isOnboardingCompleted ?? this.isOnboardingCompleted,
     );
   }
 }
@@ -50,9 +56,11 @@ class AuthState {
 // 4. Auth State Notifier
 class AuthNotifier extends StateNotifier<AuthState> {
   final AuthService _authService;
+  final PushNotificationService _pushNotifications;
   Ref? _ref;
 
-  AuthNotifier(this._authService) : super(AuthState()) {
+  AuthNotifier(this._authService, this._pushNotifications)
+      : super(AuthState()) {
     checkAuthSession();
   }
 
@@ -66,14 +74,22 @@ class AuthNotifier extends StateNotifier<AuthState> {
     try {
       final token = await _authService.getToken();
       if (token != null) {
-        final data = await _authService.fetchMe();
+        Map<String, dynamic> data;
+        try {
+          data = await _authService.fetchMe();
+        } catch (_) {
+          final refreshed = await _authService.refreshSession();
+          if (!refreshed) rethrow;
+          data = await _authService.fetchMe();
+        }
         final user = data['user'] as UserModel;
-        final profile = data['profile'] as ProfileModel?;
-        
+        await _authService.recordActivity();
+        await _pushNotifications.initialize();
+        await _pushNotifications.registerCurrentDevice();
         state = AuthState(
           user: user,
           isAuthenticated: true,
-          isOnboardingCompleted: profile != null && profile.city.isNotEmpty,
+          isOnboardingCompleted: user.onboardingStep == 'complete',
           isLoading: false,
         );
       } else {
@@ -104,7 +120,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
         mobileNumber: mobileNumber,
         password: password,
       );
-      state = AuthState(user: user, isAuthenticated: true, isOnboardingCompleted: false, isLoading: false);
+      state = AuthState(
+          user: user,
+          isAuthenticated: true,
+          isOnboardingCompleted: false,
+          isLoading: false);
+      await _pushNotifications.initialize();
+      await _pushNotifications.registerCurrentDevice();
       return true;
     } catch (e) {
       state = state.copyWith(
@@ -122,21 +144,23 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }) async {
     state = state.copyWith(isLoading: true);
     try {
-      final user = await _authService.login(
+      await _authService.login(
         loginKey: loginKey,
         password: password,
       );
-      
+
       // Fetch details to check onboarding status
-      final data = await _authService.fetchMe();
-      final profile = data['profile'] as ProfileModel?;
+      final session = await _authService.fetchMe();
+      final resumedUser = session['user'] as UserModel;
 
       state = AuthState(
-        user: user,
+        user: resumedUser,
         isAuthenticated: true,
-        isOnboardingCompleted: profile != null && profile.city.isNotEmpty,
+        isOnboardingCompleted: resumedUser.onboardingStep == 'complete',
         isLoading: false,
       );
+      await _pushNotifications.initialize();
+      await _pushNotifications.registerCurrentDevice();
       return true;
     } catch (e) {
       state = state.copyWith(
@@ -148,25 +172,31 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   // Social Sign Ins
-  Future<bool> socialLogin(String provider, {required String idToken, required String email, required String fullName}) async {
+  Future<bool> socialLogin(String provider,
+      {required String idToken,
+      required String email,
+      required String fullName}) async {
     state = state.copyWith(isLoading: true);
     try {
-      UserModel user;
       if (provider == 'google') {
-        user = await _authService.googleLogin(idToken: idToken, email: email, fullName: fullName);
+        await _authService.googleLogin(
+            idToken: idToken, email: email, fullName: fullName);
       } else {
-        user = await _authService.appleLogin(identityToken: idToken, email: email, fullName: fullName);
+        await _authService.appleLogin(
+            identityToken: idToken, email: email, fullName: fullName);
       }
-      
-      final data = await _authService.fetchMe();
-      final profile = data['profile'] as ProfileModel?;
+
+      final session = await _authService.fetchMe();
+      final resumedUser = session['user'] as UserModel;
 
       state = AuthState(
-        user: user,
+        user: resumedUser,
         isAuthenticated: true,
-        isOnboardingCompleted: profile != null && profile.city.isNotEmpty,
+        isOnboardingCompleted: resumedUser.onboardingStep == 'complete',
         isLoading: false,
       );
+      await _pushNotifications.initialize();
+      await _pushNotifications.registerCurrentDevice();
       return true;
     } catch (e) {
       state = state.copyWith(
@@ -180,22 +210,52 @@ class AuthNotifier extends StateNotifier<AuthState> {
   // Logout
   Future<void> logout() async {
     state = state.copyWith(isLoading: true);
+    await _pushNotifications.unregisterCurrentDevice();
     await _authService.logout();
-    
+
     // Invalidate cached providers to prevent data leaking between accounts
     if (_ref != null) {
       _ref!.invalidate(currentProfileProvider);
       _ref!.invalidate(suggestedMatchesProvider);
       _ref!.invalidate(proposalInboxProvider);
     }
-    
+
     state = AuthState();
+  }
+
+  Future<bool> deleteAccount() async {
+    state = state.copyWith(isLoading: true);
+    try {
+      await _authService.deleteAccount();
+
+      if (_ref != null) {
+        _ref!.invalidate(currentProfileProvider);
+        _ref!.invalidate(suggestedMatchesProvider);
+        _ref!.invalidate(proposalInboxProvider);
+      }
+
+      state = AuthState();
+      return true;
+    } catch (e) {
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: e.toString().replaceAll('Exception: ', ''),
+      );
+      return false;
+    }
+  }
+
+  Future<void> updateOnboardingProgress(String step) async {
+    await _authService.updateOnboardingProgress(step);
   }
 }
 
 // 5. Global Auth State Provider
 final authProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) {
-  final notifier = AuthNotifier(ref.watch(authServiceProvider));
+  final notifier = AuthNotifier(
+    ref.watch(authServiceProvider),
+    ref.watch(pushNotificationServiceProvider),
+  );
   notifier.setRef(ref);
   return notifier;
 });

@@ -18,13 +18,15 @@ class _IntroSlidesScreenState extends State<IntroSlidesScreen> {
     {
       'tag': 'WELCOME',
       'title': 'Find a Match Who Understands You',
-      'body': 'A safe and respectful space for serious marriage connections — built around who you are.',
+      'body':
+          'A safe and respectful space for serious marriage connections — built around who you are.',
       'type': 'welcome',
     },
     {
       'tag': 'PRIVACY',
       'title': 'Your Privacy Comes First',
-      'body': 'You control exactly what you share, who can see your photos, and who can contact you.',
+      'body':
+          'You control exactly what you share, who can see your photos, and who can contact you.',
       'type': 'privacy',
     },
   ];
@@ -47,7 +49,8 @@ class _IntroSlidesScreenState extends State<IntroSlidesScreen> {
   }
 
   void _navigateToAuth() {
-    Navigator.pushNamedAndRemoveUntil(context, RouteNames.signup, (route) => false);
+    Navigator.pushNamedAndRemoveUntil(
+        context, RouteNames.signup, (route) => false);
   }
 
   @override
@@ -59,7 +62,8 @@ class _IntroSlidesScreenState extends State<IntroSlidesScreen> {
           children: [
             // Top action bar
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSizes.p24, vertical: AppSizes.p8),
+              padding: const EdgeInsets.symmetric(
+                  horizontal: AppSizes.p24, vertical: AppSizes.p8),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
@@ -86,97 +90,120 @@ class _IntroSlidesScreenState extends State<IntroSlidesScreen> {
                 onPageChanged: _onPageChanged,
                 itemBuilder: (context, index) {
                   final slide = _slidesData[index];
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: AppSizes.p24),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // Illustration Area
-                        Center(
-                          child: Container(
-                            height: 260,
-                            width: double.infinity,
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: slide['type'] == 'welcome'
-                                    ? [const Color(0xFFFFCC80), AppColors.primary]
-                                    : [const Color(0xFF80CBC4), Colors.teal.shade700],
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                              ),
-                              borderRadius: BorderRadius.circular(AppSizes.r24),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: AppColors.primary.withValues(alpha: 0.1),
-                                  blurRadius: 20,
-                                  offset: const Offset(0, 10),
-                                ),
-                              ],
-                            ),
-                            child: Stack(
-                              alignment: Alignment.center,
-                              children: [
-                                Positioned(
-                                  top: -50,
-                                  left: -50,
-                                  child: Container(
-                                    height: 150,
-                                    width: 150,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: Colors.white.withValues(alpha: 0.1),
-                                    ),
+                  return LayoutBuilder(
+                    builder: (context, constraints) {
+                      final isCompactHeight = constraints.maxHeight < 520;
+                      final illustrationHeight = isCompactHeight
+                          ? (constraints.maxHeight * 0.5).clamp(180.0, 260.0)
+                          : 260.0;
+                      final illustrationGap =
+                          isCompactHeight ? AppSizes.p24 : AppSizes.p40;
+
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: AppSizes.p24),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // Illustration Area
+                            Center(
+                              child: Container(
+                                height: illustrationHeight,
+                                width: double.infinity,
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    colors: slide['type'] == 'welcome'
+                                        ? [
+                                            const Color(0xFFFFCC80),
+                                            AppColors.primary
+                                          ]
+                                        : [
+                                            const Color(0xFF80CBC4),
+                                            Colors.teal.shade700
+                                          ],
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
                                   ),
+                                  borderRadius:
+                                      BorderRadius.circular(AppSizes.r24),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: AppColors.primary
+                                          .withValues(alpha: 0.1),
+                                      blurRadius: 20,
+                                      offset: const Offset(0, 10),
+                                    ),
+                                  ],
                                 ),
-                                Icon(
-                                  slide['type'] == 'welcome'
-                                      ? Icons.favorite_rounded
-                                      : Icons.verified_user_rounded,
-                                  color: Colors.white,
-                                  size: 100,
+                                child: Stack(
+                                  alignment: Alignment.center,
+                                  children: [
+                                    Positioned(
+                                      top: -50,
+                                      left: -50,
+                                      child: Container(
+                                        height: 150,
+                                        width: 150,
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          color: Colors.white
+                                              .withValues(alpha: 0.1),
+                                        ),
+                                      ),
+                                    ),
+                                    Icon(
+                                      slide['type'] == 'welcome'
+                                          ? Icons.favorite_rounded
+                                          : Icons.verified_user_rounded,
+                                      color: Colors.white,
+                                      size: 100,
+                                    ),
+                                  ],
                                 ),
-                              ],
+                              ),
                             ),
-                          ),
-                        ),
-                        const SizedBox(height: AppSizes.p40),
+                            SizedBox(height: illustrationGap),
 
-                        // Tag
-                        Text(
-                          slide['tag']!,
-                          style: TextStyle(
-                            color: slide['type'] == 'welcome' ? AppColors.primary : Colors.teal.shade700,
-                            fontSize: AppSizes.f12,
-                            fontWeight: FontWeight.bold,
-letterSpacing: 1.5,
-                          ),
-                        ),
-                        const SizedBox(height: AppSizes.p8),
+                            // Tag
+                            Text(
+                              slide['tag']!,
+                              style: TextStyle(
+                                color: slide['type'] == 'welcome'
+                                    ? AppColors.primary
+                                    : Colors.teal.shade700,
+                                fontSize: AppSizes.f12,
+                                fontWeight: FontWeight.bold,
+                                letterSpacing: 1.5,
+                              ),
+                            ),
+                            const SizedBox(height: AppSizes.p8),
 
-                        // Title
-                        Text(
-                          slide['title']!,
-                          style: const TextStyle(
-                            fontSize: 28,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.textPrimary,
-                            height: 1.2,
-                          ),
-                        ),
-                        const SizedBox(height: AppSizes.p16),
+                            // Title
+                            Text(
+                              slide['title']!,
+                              style: const TextStyle(
+                                fontSize: 28,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.textPrimary,
+                                height: 1.2,
+                              ),
+                            ),
+                            const SizedBox(height: AppSizes.p16),
 
-                        // Description
-                        Text(
-                          slide['body']!,
-                          style: const TextStyle(
-                            fontSize: AppSizes.f16,
-                            color: AppColors.textSecondary,
-                            height: 1.5,
-                          ),
+                            // Description
+                            Text(
+                              slide['body']!,
+                              style: const TextStyle(
+                                fontSize: AppSizes.f16,
+                                color: AppColors.textSecondary,
+                                height: 1.5,
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
+                      );
+                    },
                   );
                 },
               ),
@@ -198,7 +225,9 @@ letterSpacing: 1.5,
                         height: 6,
                         width: isActive ? 20 : 6,
                         decoration: BoxDecoration(
-                          color: isActive ? AppColors.primary : Colors.grey.shade300,
+                          color: isActive
+                              ? AppColors.primary
+                              : Colors.grey.shade300,
                           borderRadius: BorderRadius.circular(3),
                         ),
                       );
@@ -215,14 +244,17 @@ letterSpacing: 1.5,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(AppSizes.r24),
                       ),
-                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 24, vertical: 12),
                     ),
                     child: const Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
                           'Next',
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: AppSizes.f14),
+                          style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: AppSizes.f14),
                         ),
                         SizedBox(width: 4),
                         Icon(Icons.arrow_forward_rounded, size: 16),

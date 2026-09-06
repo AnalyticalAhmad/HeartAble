@@ -6,6 +6,7 @@ class UserModel {
   final String role;
   final String verificationStatus;
   final String accountStatus;
+  final String onboardingStep;
 
   UserModel({
     required this.id,
@@ -15,6 +16,7 @@ class UserModel {
     required this.role,
     required this.verificationStatus,
     required this.accountStatus,
+    required this.onboardingStep,
   });
 
   factory UserModel.fromJson(Map<String, dynamic> json) {
@@ -26,6 +28,7 @@ class UserModel {
       role: json['role'] ?? 'User',
       verificationStatus: json['verificationStatus'] ?? 'Pending',
       accountStatus: json['accountStatus'] ?? 'Active',
+      onboardingStep: json['onboardingStep'] ?? 'basic',
     );
   }
 
@@ -38,6 +41,7 @@ class UserModel {
       'role': role,
       'verificationStatus': verificationStatus,
       'accountStatus': accountStatus,
+      'onboardingStep': onboardingStep,
     };
   }
 }

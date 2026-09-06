@@ -1,11 +1,12 @@
 import '../core/network/api_client.dart';
 import '../core/network/api_endpoints.dart';
+import '../core/network/token_store.dart';
 import '../models/proposal_model.dart';
-import 'package:socket_io_client/socket_io_client.dart' as IO;
+import 'package:socket_io_client/socket_io_client.dart' as io;
 
 class ProposalService {
   final ApiClient _apiClient;
-  IO.Socket? _socket;
+  io.Socket? _socket;
 
   ProposalService(this._apiClient);
 
@@ -38,7 +39,8 @@ class ProposalService {
       final List sentList = data['sent'] ?? [];
 
       return {
-        'received': receivedList.map((item) => ProposalModel.fromJson(item)).toList(),
+        'received':
+            receivedList.map((item) => ProposalModel.fromJson(item)).toList(),
         'sent': sentList.map((item) => ProposalModel.fromJson(item)).toList(),
       };
     } catch (e) {
@@ -73,16 +75,20 @@ class ProposalService {
     }
   }
 
-  void initGlobalSocket(String userId, Function onUpdate, {Function? onProfileUpdate}) {
+  void initGlobalSocket(String userId, Function onUpdate,
+      {Function? onProfileUpdate,
+      Function? onMessageAlert,
+      Function? onMatchRemoved}) {
     if (_socket != null) {
       _socket?.disconnect();
       _socket?.dispose();
     }
 
-    _socket = IO.io(
+    _socket = io.io(
       ApiEndpoints.socketUrl,
-      IO.OptionBuilder()
+      io.OptionBuilder()
           .setTransports(['websocket'])
+          .setAuth({'token': TokenStore.token})
           .disableAutoConnect()
           .build(),
     );
@@ -90,7 +96,6 @@ class ProposalService {
     _socket?.connect();
 
     _socket?.onConnect((_) {
-      print('Global Socket Connected');
       _socket?.emit('joinGlobal', {'userId': userId});
     });
 
@@ -108,6 +113,16 @@ class ProposalService {
 
     _socket?.on('profileRejected', (data) {
       if (onProfileUpdate != null) onProfileUpdate();
+    });
+
+    _socket?.on('newMessageAlert', (data) {
+      if (onMessageAlert != null) onMessageAlert();
+    });
+
+    _socket?.on('matchRemoved', (data) {
+      if (onMatchRemoved != null && data is Map) {
+        onMatchRemoved(Map<String, dynamic>.from(data));
+      }
     });
   }
 

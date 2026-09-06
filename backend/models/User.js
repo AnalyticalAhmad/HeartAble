@@ -47,6 +47,15 @@ const UserSchema = new mongoose.Schema({
     enum: ['Active', 'Blocked'],
     default: 'Active'
   },
+  onboardingStep: {
+    type: String,
+    enum: ['basic', 'disability', 'preferences', 'photos', 'privacy', 'complete'],
+    default: 'basic'
+  },
+  tokenVersion: {
+    type: Number,
+    default: 0
+  },
   createdDate: {
     type: Date,
     default: Date.now

@@ -10,7 +10,7 @@ const DisabilityInfoSchema = new mongoose.Schema({
   disabilityCategory: {
     type: [String],
     required: [true, 'Please select at least one category'],
-    enum: ['Mobility', 'Hearing', 'Vision', 'Speech', 'Cognitive', 'Chronic condition', 'Other']
+    enum: ['Mobility', 'Hearing', 'Vision', 'Speech', 'Cognitive', 'Chronic condition', 'Dwarfism', 'Other']
   },
   disabilityDescription: {
     type: String,
@@ -25,6 +25,14 @@ const DisabilityInfoSchema = new mongoose.Schema({
     default: false
   },
   additionalNotes: {
+    type: String,
+    default: ''
+  },
+  categoryDetails: {
+    type: String,
+    default: ''
+  },
+  otherSupportDetails: {
     type: String,
     default: ''
   }

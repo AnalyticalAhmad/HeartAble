@@ -45,11 +45,19 @@ class ProposalInboxNotifier extends StateNotifier<ProposalInboxState> {
     fetchInbox();
   }
 
-  void initRealTimeUpdates(String userId, {Function? onProfileUpdate}) {
+  void initRealTimeUpdates(
+    String userId, {
+    Function? onProfileUpdate,
+    Function? onMessageAlert,
+    Function? onMatchRemoved,
+  }) {
     _proposalService.initGlobalSocket(userId, () {
       // Refresh inbox when real-time updates arrive
       fetchInbox();
-    }, onProfileUpdate: onProfileUpdate);
+    },
+        onProfileUpdate: onProfileUpdate,
+        onMessageAlert: onMessageAlert,
+        onMatchRemoved: onMatchRemoved);
   }
 
   @override
@@ -73,10 +81,12 @@ class ProposalInboxNotifier extends StateNotifier<ProposalInboxState> {
   }
 
   // Send a proposal
-  Future<bool> sendProposal({required String receiverId, required String message}) async {
+  Future<bool> sendProposal(
+      {required String receiverId, required String message}) async {
     state = state.copyWith(isLoading: true);
     try {
-      await _proposalService.sendProposal(receiverId: receiverId, message: message);
+      await _proposalService.sendProposal(
+          receiverId: receiverId, message: message);
       await fetchInbox(); // Reload
       return true;
     } catch (e) {
@@ -86,10 +96,12 @@ class ProposalInboxNotifier extends StateNotifier<ProposalInboxState> {
   }
 
   // Respond: Accept or Reject
-  Future<bool> respondToProposal({required String proposalId, required String status}) async {
+  Future<bool> respondToProposal(
+      {required String proposalId, required String status}) async {
     state = state.copyWith(isLoading: true);
     try {
-      await _proposalService.respondToProposal(proposalId: proposalId, status: status);
+      await _proposalService.respondToProposal(
+          proposalId: proposalId, status: status);
       await fetchInbox(); // Reload
       return true;
     } catch (e) {
@@ -112,6 +124,7 @@ class ProposalInboxNotifier extends StateNotifier<ProposalInboxState> {
   }
 }
 
-final proposalInboxProvider = StateNotifierProvider<ProposalInboxNotifier, ProposalInboxState>((ref) {
+final proposalInboxProvider =
+    StateNotifierProvider<ProposalInboxNotifier, ProposalInboxState>((ref) {
   return ProposalInboxNotifier(ref.watch(proposalServiceProvider));
 });

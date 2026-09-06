@@ -4,6 +4,7 @@ import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_sizes.dart';
 import '../../core/utils/helpers.dart';
 import '../../providers/profile_provider.dart';
+import '../../providers/auth_provider.dart';
 import '../../routes/route_names.dart';
 import '../../widgets/custom_button.dart';
 
@@ -11,7 +12,8 @@ class DisabilityInfoScreen extends ConsumerStatefulWidget {
   const DisabilityInfoScreen({super.key});
 
   @override
-  ConsumerState<DisabilityInfoScreen> createState() => _DisabilityInfoScreenState();
+  ConsumerState<DisabilityInfoScreen> createState() =>
+      _DisabilityInfoScreenState();
 }
 
 class _DisabilityInfoScreenState extends ConsumerState<DisabilityInfoScreen> {
@@ -23,11 +25,15 @@ class _DisabilityInfoScreenState extends ConsumerState<DisabilityInfoScreen> {
     'Speech',
     'Cognitive',
     'Chronic condition',
+    'Dwarfism',
     'Other'
   ];
+  final _otherController = TextEditingController();
+  final _categoryDetailsController = TextEditingController();
+  final _otherSupportController = TextEditingController();
   List<String> _selectedCategories = []; // Load properly below
   String _mobilitySupport = 'No support needed';
-  
+
   bool _isInit = false;
 
   @override
@@ -35,8 +41,12 @@ class _DisabilityInfoScreenState extends ConsumerState<DisabilityInfoScreen> {
     super.didChangeDependencies();
     if (!_isInit) {
       final disabilityState = ref.read(currentProfileProvider).disability;
-      if (disabilityState != null && disabilityState.disabilityCategory.isNotEmpty) {
+      if (disabilityState != null &&
+          disabilityState.disabilityCategory.isNotEmpty) {
         _selectedCategories = List.from(disabilityState.disabilityCategory);
+        _otherController.text = disabilityState.additionalNotes;
+        _categoryDetailsController.text = disabilityState.categoryDetails;
+        _otherSupportController.text = disabilityState.otherSupportDetails;
       } else {
         _selectedCategories = ['Mobility'];
       }
@@ -47,35 +57,62 @@ class _DisabilityInfoScreenState extends ConsumerState<DisabilityInfoScreen> {
   void _handleContinue() async {
     if (_formKey.currentState!.validate()) {
       if (_selectedCategories.isEmpty) {
-        Helpers.showSnackBar(context, 'Please select at least one ability need category', isError: true);
+        Helpers.showSnackBar(
+            context, 'Please select at least one ability need category',
+            isError: true);
         return;
       }
 
-      final success = await ref.read(currentProfileProvider.notifier).setupDisability(
-            categories: _selectedCategories,
-            description: _selectedCategories.contains('Mobility') ? 'Mobility support: $_mobilitySupport' : 'General support',
-            wheelchair: _mobilitySupport == 'Wheelchair user' || _mobilitySupport == 'Wheelchair',
-            independentLiving: true,
-            notes: '',
-          );
+      final success =
+          await ref.read(currentProfileProvider.notifier).setupDisability(
+                categories: _selectedCategories,
+                description: _selectedCategories.contains('Mobility')
+                    ? 'Mobility support: $_mobilitySupport'
+                    : 'General support',
+                wheelchair: _mobilitySupport == 'Wheelchair user' ||
+                    _mobilitySupport == 'Wheelchair',
+                independentLiving: true,
+                notes: _selectedCategories.contains('Other')
+                    ? _otherController.text.trim()
+                    : '',
+                categoryDetails: _categoryDetailsController.text.trim(),
+                otherSupportDetails: _mobilitySupport == 'Other support'
+                    ? _otherSupportController.text.trim()
+                    : '',
+              );
 
       if (success && mounted) {
+        await ref
+            .read(authProvider.notifier)
+            .updateOnboardingProgress('preferences');
+        if (!mounted) return;
         Navigator.pushNamed(context, RouteNames.onboardingPreferences);
       } else if (mounted) {
-        final error = ref.read(currentProfileProvider).error ?? 'Failed to save ability info';
+        final error = ref.read(currentProfileProvider).error ??
+            'Failed to save ability info';
         Helpers.showSnackBar(context, error, isError: true);
       }
     }
   }
 
-  Widget buildOnboardingHeader(BuildContext context, int step, String title, String subtitle) {
+  @override
+  void dispose() {
+    _otherController.dispose();
+    _categoryDetailsController.dispose();
+    _otherSupportController.dispose();
+    super.dispose();
+  }
+
+  Widget buildOnboardingHeader(
+      BuildContext context, int step, String title, String subtitle) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
             IconButton(
-              icon: const Icon(Icons.arrow_back_rounded, color: AppColors.textPrimary),
+              icon: const Icon(Icons.arrow_back_rounded,
+                  color: AppColors.textPrimary),
               onPressed: () {
                 if (Navigator.canPop(context)) {
                   Navigator.pop(context);
@@ -93,7 +130,8 @@ class _DisabilityInfoScreenState extends ConsumerState<DisabilityInfoScreen> {
                 child: LinearProgressIndicator(
                   value: step / 5.0,
                   backgroundColor: Colors.grey.shade100,
-                  valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primary),
+                  valueColor:
+                      const AlwaysStoppedAnimation<Color>(AppColors.primary),
                   minHeight: 6,
                 ),
               ),
@@ -156,7 +194,8 @@ class _DisabilityInfoScreenState extends ConsumerState<DisabilityInfoScreen> {
       ),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: AppSizes.p24, vertical: AppSizes.p16),
+          padding: const EdgeInsets.symmetric(
+              horizontal: AppSizes.p24, vertical: AppSizes.p16),
           child: Form(
             key: _formKey,
             child: Column(
@@ -172,7 +211,8 @@ class _DisabilityInfoScreenState extends ConsumerState<DisabilityInfoScreen> {
 
                 // Lock banner (matches mockup Image 6)
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: AppSizes.p16, vertical: AppSizes.p12),
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: AppSizes.p16, vertical: AppSizes.p12),
                   decoration: BoxDecoration(
                     color: const Color(0xFFFFFDE7), // Soft gold/yellow
                     borderRadius: BorderRadius.circular(AppSizes.r12),
@@ -180,7 +220,8 @@ class _DisabilityInfoScreenState extends ConsumerState<DisabilityInfoScreen> {
                   ),
                   child: const Row(
                     children: [
-                      Icon(Icons.lock_outline_rounded, color: Color(0xFFF57F17), size: 20),
+                      Icon(Icons.lock_outline_rounded,
+                          color: Color(0xFFF57F17), size: 20),
                       SizedBox(width: 12),
                       Expanded(
                         child: Text(
@@ -196,6 +237,23 @@ class _DisabilityInfoScreenState extends ConsumerState<DisabilityInfoScreen> {
                   ),
                 ),
                 const SizedBox(height: AppSizes.p24),
+
+                if (_selectedCategories.isNotEmpty) ...[
+                  const Text('More details (optional)',
+                      style: TextStyle(
+                          fontSize: AppSizes.f14,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.textPrimary)),
+                  const SizedBox(height: AppSizes.p8),
+                  TextFormField(
+                    controller: _categoryDetailsController,
+                    maxLines: 3,
+                    decoration: const InputDecoration(
+                        hintText: 'Add any details you want to share',
+                        border: OutlineInputBorder()),
+                  ),
+                  const SizedBox(height: AppSizes.p24),
+                ],
 
                 // Chip select heading
                 const Text(
@@ -220,13 +278,16 @@ class _DisabilityInfoScreenState extends ConsumerState<DisabilityInfoScreen> {
                       selectedColor: AppColors.primary,
                       backgroundColor: Colors.grey.shade50,
                       labelStyle: TextStyle(
-                        color: isSelected ? Colors.white : AppColors.textSecondary,
+                        color:
+                            isSelected ? Colors.white : AppColors.textSecondary,
                         fontWeight: FontWeight.w600,
                       ),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(AppSizes.r24),
                         side: BorderSide(
-                          color: isSelected ? AppColors.primary : Colors.grey.shade200,
+                          color: isSelected
+                              ? AppColors.primary
+                              : Colors.grey.shade200,
                         ),
                       ),
                       onSelected: (selected) {
@@ -242,6 +303,51 @@ class _DisabilityInfoScreenState extends ConsumerState<DisabilityInfoScreen> {
                   }).toList(),
                 ),
                 const SizedBox(height: AppSizes.p24),
+
+                // Other text field
+                if (_selectedCategories.contains('Other')) ...[
+                  const Text(
+                    'Please specify *',
+                    style: TextStyle(
+                      fontSize: AppSizes.f14,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: AppSizes.p8),
+                  TextFormField(
+                    controller: _otherController,
+                    decoration: InputDecoration(
+                      hintText: 'Describe your ability need',
+                      hintStyle: TextStyle(
+                          color: Colors.grey.shade400, fontSize: AppSizes.f14),
+                      filled: true,
+                      fillColor: Colors.white,
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 14),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(AppSizes.r12),
+                        borderSide: BorderSide(color: Colors.grey.shade200),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(AppSizes.r12),
+                        borderSide: BorderSide(color: Colors.grey.shade200),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(AppSizes.r12),
+                        borderSide: const BorderSide(color: AppColors.primary),
+                      ),
+                    ),
+                    validator: (value) {
+                      if (_selectedCategories.contains('Other') &&
+                          (value == null || value.trim().isEmpty)) {
+                        return 'Please specify your ability need';
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: AppSizes.p32),
+                ],
 
                 // Mobility support dropdown (if Mobility is selected, matches Image 6)
                 if (_selectedCategories.contains('Mobility')) ...[
@@ -267,11 +373,19 @@ class _DisabilityInfoScreenState extends ConsumerState<DisabilityInfoScreen> {
                         value: _mobilitySupport,
                         isExpanded: true,
                         items: const [
-                          DropdownMenuItem(value: 'No support needed', child: Text('No support needed')),
-                          DropdownMenuItem(value: 'Wheelchair user', child: Text('Wheelchair user')),
-                          DropdownMenuItem(value: 'Crutches', child: Text('Crutches')),
-                          DropdownMenuItem(value: 'Walker', child: Text('Walker')),
-                          DropdownMenuItem(value: 'Other support', child: Text('Other support')),
+                          DropdownMenuItem(
+                              value: 'No support needed',
+                              child: Text('No support needed')),
+                          DropdownMenuItem(
+                              value: 'Wheelchair user',
+                              child: Text('Wheelchair user')),
+                          DropdownMenuItem(
+                              value: 'Crutches', child: Text('Crutches')),
+                          DropdownMenuItem(
+                              value: 'Walker', child: Text('Walker')),
+                          DropdownMenuItem(
+                              value: 'Other support',
+                              child: Text('Other support')),
                         ],
                         onChanged: (val) {
                           if (val != null) {
@@ -283,6 +397,26 @@ class _DisabilityInfoScreenState extends ConsumerState<DisabilityInfoScreen> {
                       ),
                     ),
                   ),
+                  if (_mobilitySupport == 'Other support') ...[
+                    const SizedBox(height: AppSizes.p16),
+                    const Text('Other support details',
+                        style: TextStyle(
+                            fontSize: AppSizes.f14,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.textPrimary)),
+                    const SizedBox(height: AppSizes.p8),
+                    TextFormField(
+                      controller: _otherSupportController,
+                      maxLines: 2,
+                      decoration: const InputDecoration(
+                          hintText: 'Describe the support you need',
+                          border: OutlineInputBorder()),
+                      validator: (value) =>
+                          value == null || value.trim().isEmpty
+                              ? 'Please describe the other support'
+                              : null,
+                    ),
+                  ],
                   const SizedBox(height: AppSizes.p32),
                 ],
 

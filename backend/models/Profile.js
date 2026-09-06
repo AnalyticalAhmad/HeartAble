@@ -11,6 +11,11 @@ const ProfileSchema = new mongoose.Schema({
     type: String,
     default: ''
   },
+  photoVisibility: {
+    type: String,
+    enum: ['everyone', 'approval'],
+    default: 'everyone'
+  },
   dateOfBirth: {
     type: String,
     required: [true, 'Please add date of birth']
@@ -77,7 +82,8 @@ const ProfileSchema = new mongoose.Schema({
   interests: { type: String, default: '' },
   foodPreference: { type: String, default: '' },
   smoking: { type: String, default: '' },
-  religiousPreference: { type: String, default: '' }
+  religiousPreference: { type: String, default: '' },
+  personalityTags: { type: [String], default: [] }
 }, {
   timestamps: true
 });

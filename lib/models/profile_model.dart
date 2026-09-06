@@ -22,7 +22,40 @@ class ProfileModel {
   final String foodPreference;
   final String smoking;
   final String religiousPreference;
+  final List<String> personalityTags;
   final bool isVerified;
+
+  int get age {
+    if (dateOfBirth.isEmpty) return 25;
+    try {
+      if (dateOfBirth.contains('/')) {
+        final parts = dateOfBirth.split('/');
+        if (parts.length == 3) {
+          final day = int.parse(parts[0]);
+          final month = int.parse(parts[1]);
+          final year = int.parse(parts[2]);
+          final dob = DateTime(year, month, day);
+          final now = DateTime.now();
+          int calculatedAge = now.year - dob.year;
+          if (now.month < dob.month ||
+              (now.month == dob.month && now.day < dob.day)) {
+            calculatedAge--;
+          }
+          return calculatedAge;
+        }
+      }
+      final date = DateTime.parse(dateOfBirth);
+      final now = DateTime.now();
+      int calculatedAge = now.year - date.year;
+      if (now.month < date.month ||
+          (now.month == date.month && now.day < date.day)) {
+        calculatedAge--;
+      }
+      return calculatedAge;
+    } catch (e) {
+      return 25; // Default fallback
+    }
+  }
 
   ProfileModel({
     required this.id,
@@ -48,14 +81,19 @@ class ProfileModel {
     this.foodPreference = '',
     this.smoking = '',
     this.religiousPreference = '',
+    this.personalityTags = const [],
     this.isVerified = false,
   });
 
   factory ProfileModel.fromJson(Map<String, dynamic> json) {
     return ProfileModel(
       id: json['_id'] ?? json['id'] ?? '',
-      userId: json['userId'] is Map ? (json['userId']['_id'] ?? '') : (json['userId'] ?? ''),
-      fullName: json['userId'] is Map ? (json['userId']['fullName'] ?? 'User') : 'User',
+      userId: json['userId'] is Map
+          ? (json['userId']['_id'] ?? '')
+          : (json['userId'] ?? ''),
+      fullName: json['userId'] is Map
+          ? (json['userId']['fullName'] ?? 'User')
+          : 'User',
       profilePicture: json['profilePicture'] ?? '',
       dateOfBirth: json['dateOfBirth'] ?? '',
       gender: json['gender'] ?? 'Other',
@@ -68,7 +106,10 @@ class ProfileModel {
       profession: json['profession'] ?? '',
       occupation: json['occupation'] ?? '',
       height: json['height'] ?? '',
-      languagesSpoken: List<String>.from(json['languagesSpoken'] ?? []),
+      languagesSpoken: (json['languagesSpoken'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          [],
       aboutMe: json['aboutMe'] ?? '',
       myStory: json['myStory'] ?? '',
       familyValues: json['familyValues'] ?? '',
@@ -76,6 +117,10 @@ class ProfileModel {
       foodPreference: json['foodPreference'] ?? '',
       smoking: json['smoking'] ?? '',
       religiousPreference: json['religiousPreference'] ?? '',
+      personalityTags: (json['personalityTags'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          [],
       isVerified: json['isVerified'] ?? false,
     );
   }
@@ -105,6 +150,7 @@ class ProfileModel {
       'foodPreference': foodPreference,
       'smoking': smoking,
       'religiousPreference': religiousPreference,
+      'personalityTags': personalityTags,
       'isVerified': isVerified,
     };
   }
@@ -118,6 +164,8 @@ class DisabilityInfoModel {
   final bool wheelchairUser;
   final bool independentLiving;
   final String additionalNotes;
+  final String categoryDetails;
+  final String otherSupportDetails;
 
   DisabilityInfoModel({
     required this.id,
@@ -127,17 +175,24 @@ class DisabilityInfoModel {
     required this.wheelchairUser,
     required this.independentLiving,
     required this.additionalNotes,
+    required this.categoryDetails,
+    required this.otherSupportDetails,
   });
 
   factory DisabilityInfoModel.fromJson(Map<String, dynamic> json) {
     return DisabilityInfoModel(
       id: json['_id'] ?? json['id'] ?? '',
       userId: json['userId'] ?? '',
-      disabilityCategory: List<String>.from(json['disabilityCategory'] ?? []),
+      disabilityCategory: (json['disabilityCategory'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          [],
       disabilityDescription: json['disabilityDescription'] ?? '',
       wheelchairUser: json['wheelchairUser'] ?? false,
       independentLiving: json['independentLiving'] ?? false,
       additionalNotes: json['additionalNotes'] ?? '',
+      categoryDetails: json['categoryDetails'] ?? '',
+      otherSupportDetails: json['otherSupportDetails'] ?? '',
     );
   }
 
@@ -150,6 +205,8 @@ class DisabilityInfoModel {
       'wheelchairUser': wheelchairUser,
       'independentLiving': independentLiving,
       'additionalNotes': additionalNotes,
+      'categoryDetails': categoryDetails,
+      'otherSupportDetails': otherSupportDetails,
     };
   }
 }
@@ -192,7 +249,10 @@ class PartnerPreferencesModel {
       preferredCity: json['preferredCity'] ?? 'Any',
       religionPreference: json['religionPreference'] ?? 'Any',
       maritalStatusPreference: json['maritalStatusPreference'] ?? 'Any',
-      disabilityPreference: List<String>.from(json['disabilityPreference'] ?? []),
+      disabilityPreference: (json['disabilityPreference'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          [],
       educationPreference: json['educationPreference'] ?? 'Any',
       importantQualities: json['importantQualities'] ?? '',
     );

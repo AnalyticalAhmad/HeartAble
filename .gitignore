@@ -2,6 +2,16 @@
 node_modules/
 npm-debug.log
 .env
+.env.*
+!.env.example
+
+# Private credentials and signing material
+*firebase-adminsdk*.json
+firebase-service-account*.json
+*.keystore
+*.jks
+*.p8
+*.pem
 
 # Flutter/Dart
 .dart_tool/
@@ -24,3 +34,10 @@ build/
 
 # macOS
 .DS_Store
+
+# Local Kotlin caches
+/android/.kotlin/
+
+# Runtime user uploads (keep bundled avatar)
+/backend/uploads/*
+!/backend/uploads/default-avatar.png

@@ -3,7 +3,9 @@ const User = require('../models/User');
 const Notification = require('../models/Notification');
 const Conversation = require('../models/Conversation');
 const Interest = require('../models/Interest');
+const Profile = require('../models/Profile');
 const nodemailer = require('nodemailer');
+const { sendPush } = require('../utils/pushNotifications');
 
 // Setup Nodemailer Transporter
 const createTransporter = async () => {
@@ -76,6 +78,20 @@ exports.sendProposal = async (req, res) => {
       title: 'New Matrimonial Proposal ❤️',
       message: `${req.user.fullName} has sent you a proposal: "${proposalMessage.substring(0, 40)}..."`
     });
+    const senderProfile = await Profile.findOne({ userId: req.user.id })
+      .select('profilePicture')
+      .lean();
+    sendPush(receiverId, {
+      title: 'New Matrimonial Proposal ❤️',
+      body: `${req.user.fullName} sent you a proposal.`,
+      type: 'proposal',
+      data: {
+        proposalId: proposal._id,
+        senderId: req.user.id,
+        senderName: req.user.fullName,
+        senderPhoto: senderProfile?.profilePicture || ''
+      }
+    }).catch((error) => console.error('Proposal push failed:', error.message));
 
     // Send Email to receiver
     const transporter = await createTransporter();
@@ -241,6 +257,10 @@ exports.getProposals = async (req, res) => {
     receivedList.sort((a, b) => new Date(b.proposal.createdDate) - new Date(a.proposal.createdDate));
     sentList.sort((a, b) => new Date(b.proposal.createdDate) - new Date(a.proposal.createdDate));
 
+    console.log(`[getProposals] userId: ${req.user.id}`);
+    console.log(`[getProposals] received proposals: ${received.length}, received interests: ${receivedInterests.length}`);
+    console.log(`[getProposals] sent proposals: ${sent.length}, sent interests: ${sentInterests.length}`);
+
     res.status(200).json({
       success: true,
       data: {
@@ -288,6 +308,17 @@ exports.respondToProposal = async (req, res) => {
       } else {
         // If rejected, just delete the interest
         await Interest.findByIdAndDelete(proposalId);
+        await Notification.create({
+          userId: interest.senderId,
+          title: 'Request Rejected',
+          message: `${req.user.fullName} has declined your connection request.`
+        });
+        sendPush(interest.senderId, {
+          title: 'Request Rejected',
+          body: `${req.user.fullName} has declined your connection request.`,
+          type: 'interest_response',
+          data: { interestId: interest._id, status }
+        }).catch((error) => console.error('Interest response push failed:', error.message));
         return res.status(200).json({ success: true, message: 'Request rejected' });
       }
     }
@@ -302,27 +333,40 @@ exports.respondToProposal = async (req, res) => {
       await proposal.save();
     }
 
-    // Create Notification for the sender
-    await Notification.create({
-      userId: proposal.senderId,
-      title: `Proposal ${status} 💌`,
-      message: `${req.user.fullName} has ${status.toLowerCase()} your matrimonial proposal.`
-    });
-
-    // If accepted, automatically create a conversation chat between them!
+    // If accepted, automatically create a conversation chat between them.
+    let conversation = null;
     if (status === 'Accepted') {
-      const existingConv = await Conversation.findOne({
+      conversation = await Conversation.findOne({
         participants: { $all: [proposal.senderId, proposal.receiverId] }
       });
 
-      if (!existingConv) {
-        await Conversation.create({
+      if (!conversation) {
+        conversation = await Conversation.create({
           participants: [proposal.senderId, proposal.receiverId],
           lastMessage: 'Proposal accepted. You can now chat direct.',
           lastMessageTime: new Date()
         });
       }
     }
+
+    // Create Notification for the sender
+    await Notification.create({
+      userId: proposal.senderId,
+      title: `Proposal ${status} 💌`,
+      message: `${req.user.fullName} has ${status.toLowerCase()} your matrimonial proposal.`
+    });
+    sendPush(proposal.senderId, {
+      title: `Proposal ${status} 💌`,
+      body: `${req.user.fullName} has ${status.toLowerCase()} your proposal.`,
+      type: 'proposal_response',
+      data: {
+        proposalId: proposal._id,
+        status,
+        conversationId: conversation?._id || '',
+        senderId: req.user.id,
+        senderName: req.user.fullName
+      }
+    }).catch((error) => console.error('Proposal response push failed:', error.message));
 
     if (req.io) {
       req.io.to(proposal.senderId.toString()).emit('proposalUpdated', proposal);

@@ -5,8 +5,11 @@ import '../../core/constants/app_sizes.dart';
 import '../../core/utils/formatters.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/chat_provider.dart';
+import '../../routes/route_names.dart';
 import '../../widgets/loading_widget.dart';
 import '../../core/network/api_endpoints.dart';
+import '../../core/utils/helpers.dart';
+import 'dart:async';
 
 class ChatScreen extends ConsumerStatefulWidget {
   final String conversationId;
@@ -29,18 +32,31 @@ class ChatScreen extends ConsumerStatefulWidget {
 class _ChatScreenState extends ConsumerState<ChatScreen> {
   final _messageController = TextEditingController();
   final _scrollController = ScrollController();
+  Timer? _refreshTimer;
 
   @override
   void initState() {
     super.initState();
     // Load historical sync and open Socket room connection
     Future.microtask(() {
-      ref.read(activeChatProvider.notifier).enterChatRoom(widget.conversationId);
+      ref
+          .read(activeChatProvider.notifier)
+          .enterChatRoom(widget.conversationId)
+          .then((_) {
+        // Mark messages as read immediately when entering
+        ref.read(activeChatProvider.notifier).markAsRead();
+      });
+    });
+
+    // Refresh UI every minute for real-time "Seen" timestamps
+    _refreshTimer = Timer.periodic(const Duration(minutes: 1), (timer) {
+      if (mounted) setState(() {});
     });
   }
 
   @override
   void dispose() {
+    _refreshTimer?.cancel();
     _messageController.dispose();
     _scrollController.dispose();
     // Safely exit chat room to clean up Socket connections
@@ -79,7 +95,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   Widget build(BuildContext context) {
     final chatState = ref.watch(activeChatProvider);
     final myUser = ref.watch(authProvider).user;
-    final initials = widget.recipientName.isNotEmpty ? widget.recipientName.substring(0, 2).toUpperCase() : 'US';
+    final initials = widget.recipientName.isNotEmpty
+        ? widget.recipientName.substring(0, 2).toUpperCase()
+        : 'US';
 
     // Auto-scroll when new messages land
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -90,6 +108,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded),
+          onPressed: () {
+            if (Navigator.of(context).canPop()) {
+              Navigator.of(context).pop();
+            } else {
+              Navigator.of(context).pushReplacementNamed(RouteNames.home);
+            }
+          },
+        ),
         titleSpacing: 0,
         title: Row(
           children: [
@@ -97,14 +125,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               radius: 18,
               backgroundColor: AppColors.primary.withValues(alpha: 0.1),
               backgroundImage: widget.recipientPhoto.isNotEmpty
-                  ? NetworkImage('${ApiEndpoints.serverUrl}${widget.recipientPhoto}')
+                  ? NetworkImage(
+                      '${ApiEndpoints.serverUrl}${widget.recipientPhoto}')
                   : null,
               child: widget.recipientPhoto.isEmpty
-                  ? Text(initials, style: const TextStyle(fontSize: 12, color: AppColors.primary, fontWeight: FontWeight.bold))
+                  ? Text(initials,
+                      style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.primary,
+                          fontWeight: FontWeight.bold))
                   : null,
             ),
             const SizedBox(width: AppSizes.p8),
-            Text(widget.recipientName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+            Text(widget.recipientName,
+                style:
+                    const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
           ],
         ),
       ),
@@ -119,7 +154,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                       ? Center(
                           child: Text(
                             'Say hello to ${widget.recipientName}! 👋',
-                            style: const TextStyle(color: AppColors.textSecondary),
+                            style:
+                                const TextStyle(color: AppColors.textSecondary),
                           ),
                         )
                       : ListView.builder(
@@ -131,47 +167,102 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                             final isMe = msg.senderId == myUser?.id;
 
                             return Align(
-                              alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
-                              child: Container(
-                                constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.75),
-                                margin: const EdgeInsets.only(bottom: AppSizes.p8),
-                                padding: const EdgeInsets.symmetric(horizontal: AppSizes.p16, vertical: AppSizes.p12),
-                                decoration: BoxDecoration(
-                                  gradient: isMe ? AppColors.primaryGradient : null,
-                                  color: isMe ? null : const Color(0xFFEEEEF0),
-                                  borderRadius: BorderRadius.only(
-                                    topLeft: const Radius.circular(AppSizes.r16),
-                                    topRight: const Radius.circular(AppSizes.r16),
-                                    bottomLeft: isMe ? const Radius.circular(AppSizes.r16) : Radius.zero,
-                                    bottomRight: isMe ? Radius.zero : const Radius.circular(AppSizes.r16),
+                              alignment: isMe
+                                  ? Alignment.centerRight
+                                  : Alignment.centerLeft,
+                              child: Column(
+                                crossAxisAlignment: isMe
+                                    ? CrossAxisAlignment.end
+                                    : CrossAxisAlignment.start,
+                                children: [
+                                  Container(
+                                    constraints: BoxConstraints(
+                                        maxWidth:
+                                            MediaQuery.of(context).size.width *
+                                                0.75),
+                                    margin: const EdgeInsets.only(
+                                        bottom: AppSizes.p4),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: AppSizes.p16,
+                                        vertical: AppSizes.p12),
+                                    decoration: BoxDecoration(
+                                      gradient: isMe
+                                          ? AppColors.primaryGradient
+                                          : null,
+                                      color:
+                                          isMe ? null : const Color(0xFFEEEEF0),
+                                      borderRadius: BorderRadius.only(
+                                        topLeft:
+                                            const Radius.circular(AppSizes.r16),
+                                        topRight:
+                                            const Radius.circular(AppSizes.r16),
+                                        bottomLeft: isMe
+                                            ? const Radius.circular(
+                                                AppSizes.r16)
+                                            : Radius.zero,
+                                        bottomRight: isMe
+                                            ? Radius.zero
+                                            : const Radius.circular(
+                                                AppSizes.r16),
+                                      ),
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment: isMe
+                                          ? CrossAxisAlignment.end
+                                          : CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          msg.messageText,
+                                          style: TextStyle(
+                                            color: isMe
+                                                ? Colors.white
+                                                : AppColors.textPrimary,
+                                            fontSize: 14,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          Formatters.formatTime(
+                                              msg.createdDate),
+                                          style: TextStyle(
+                                            color: isMe
+                                                ? Colors.white60
+                                                : AppColors.textSecondary,
+                                            fontSize: 10,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      msg.messageText,
-                                      style: TextStyle(
-                                        color: isMe ? Colors.white : AppColors.textPrimary,
-                                        fontSize: 14,
+                                  if (isMe &&
+                                      index == chatState.messages.length - 1 &&
+                                      msg.readStatus)
+                                    Padding(
+                                      padding: const EdgeInsets.only(
+                                          right: 8.0, bottom: 8.0),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(Icons.done_all,
+                                              size: 14,
+                                              color: AppColors.primary),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            'Seen ${Helpers.getTimeAgo(msg.createdDate)}',
+                                            style: const TextStyle(
+                                                fontSize: 10,
+                                                color: AppColors.textSecondary),
+                                          ),
+                                        ],
                                       ),
                                     ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      Formatters.formatTime(msg.createdDate),
-                                      style: TextStyle(
-                                        color: isMe ? Colors.white60 : AppColors.textSecondary,
-                                        fontSize: 10,
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                                ],
                               ),
                             );
                           },
                         ),
             ),
-            
+
             // Input Controls bar
             Container(
               padding: const EdgeInsets.all(AppSizes.p12),
@@ -187,7 +278,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                       style: const TextStyle(fontSize: 14),
                       decoration: InputDecoration(
                         hintText: 'Type a message...',
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 10),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(AppSizes.rFull),
                           borderSide: BorderSide.none,
@@ -203,7 +295,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                       gradient: AppColors.primaryGradient,
                     ),
                     child: IconButton(
-                      icon: const Icon(Icons.send_rounded, color: Colors.white, size: 20),
+                      icon: const Icon(Icons.send_rounded,
+                          color: Colors.white, size: 20),
                       onPressed: _handleSend,
                     ),
                   )

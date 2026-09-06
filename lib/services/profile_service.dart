@@ -13,7 +13,8 @@ class ProfileService {
   // Setup Basic & Demographic Details (Step 1 & 5)
   Future<ProfileModel> setupProfile(Map<String, dynamic> data) async {
     try {
-      final response = await _apiClient.post(ApiEndpoints.setupProfile, data: data);
+      final response =
+          await _apiClient.post(ApiEndpoints.setupProfile, data: data);
       return ProfileModel.fromJson(response.data['data']);
     } catch (e) {
       rethrow;
@@ -27,6 +28,8 @@ class ProfileService {
     required bool wheelchair,
     required bool independentLiving,
     String? notes,
+    String? categoryDetails,
+    String? otherSupportDetails,
   }) async {
     try {
       final response = await _apiClient.post(
@@ -37,6 +40,8 @@ class ProfileService {
           'wheelchairUser': wheelchair,
           'independentLiving': independentLiving,
           'additionalNotes': notes ?? '',
+          'categoryDetails': categoryDetails ?? '',
+          'otherSupportDetails': otherSupportDetails ?? '',
         },
       );
       return DisabilityInfoModel.fromJson(response.data['data']);
@@ -99,12 +104,14 @@ class ProfileService {
   }
 
   // Upload Photo (Step 3 / Onboarding image picker save)
-  Future<String> uploadProfilePhoto(List<int> imageBytes, String fileName) async {
+  Future<String> uploadProfilePhoto(
+      List<int> imageBytes, String fileName) async {
     try {
       final actualFileName = fileName.isNotEmpty ? fileName : 'upload.jpg';
       final hasExtension = actualFileName.contains('.');
-      final finalFileName = hasExtension ? actualFileName : '$actualFileName.jpg';
-      
+      final finalFileName =
+          hasExtension ? actualFileName : '$actualFileName.jpg';
+
       final formData = FormData.fromMap({
         'photo': MultipartFile.fromBytes(
           imageBytes,
@@ -115,8 +122,9 @@ class ProfileService {
 
       // Use TokenStore as the definitive token source
       final token = TokenStore.token;
-      print('=== UPLOAD: TokenStore.token=${token != null ? "FOUND" : "MISSING"} ===');
-      
+      print(
+          '=== UPLOAD: TokenStore.token=${token != null ? "FOUND" : "MISSING"} ===');
+
       final response = await _apiClient.dio.post(
         ApiEndpoints.uploadPhoto,
         data: formData,
@@ -130,6 +138,19 @@ class ProfileService {
       return response.data['data']['profilePicture'];
     } catch (e) {
       print('UPLOAD ERROR: $e');
+      rethrow;
+    }
+  }
+
+  // Update Name
+  Future<String> updateName(String fullName) async {
+    try {
+      final response = await _apiClient.put(
+        ApiEndpoints.updateName,
+        data: {'fullName': fullName},
+      );
+      return response.data['data']['fullName'];
+    } catch (e) {
       rethrow;
     }
   }
@@ -150,13 +171,18 @@ class ProfileService {
     try {
       final response = await _apiClient.get(ApiEndpoints.suggested);
       final List listData = response.data['data'];
-      
+
       return listData.map<Map<String, dynamic>>((item) {
         return {
           'profile': ProfileModel.fromJson(item['profile']),
-          'disability': item['disability'] != null ? DisabilityInfoModel.fromJson(item['disability']) : null,
-          'privacy': item['privacy'] != null ? PrivacySettingsModel.fromJson(item['privacy']) : null,
+          'disability': item['disability'] != null
+              ? DisabilityInfoModel.fromJson(item['disability'])
+              : null,
+          'privacy': item['privacy'] != null
+              ? PrivacySettingsModel.fromJson(item['privacy'])
+              : null,
           'matchPercentage': item['matchPercentage'] ?? 70,
+          'compatibility': item['compatibility'] ?? const [],
           'isLiked': item['isLiked'] ?? false,
           'hasLikedMe': item['hasLikedMe'] ?? false,
           'requestToMeId': item['requestToMeId'],
@@ -180,10 +206,18 @@ class ProfileService {
 
       return {
         'user': UserModel.fromJson(data['user']),
-        'profile': data['profile'] != null ? ProfileModel.fromJson(data['profile']) : null,
-        'disability': data['disability'] != null ? DisabilityInfoModel.fromJson(data['disability']) : null,
-        'preferences': data['preferences'] != null ? PartnerPreferencesModel.fromJson(data['preferences']) : null,
-        'privacy': data['privacy'] != null ? PrivacySettingsModel.fromJson(data['privacy']) : null,
+        'profile': data['profile'] != null
+            ? ProfileModel.fromJson(data['profile'])
+            : null,
+        'disability': data['disability'] != null
+            ? DisabilityInfoModel.fromJson(data['disability'])
+            : null,
+        'preferences': data['preferences'] != null
+            ? PartnerPreferencesModel.fromJson(data['preferences'])
+            : null,
+        'privacy': data['privacy'] != null
+            ? PrivacySettingsModel.fromJson(data['privacy'])
+            : null,
         'isLiked': data['isLiked'] ?? false,
         'hasLikedMe': data['hasLikedMe'] ?? false,
         'requestToMeId': data['requestToMeId'],
@@ -217,5 +251,9 @@ class ProfileService {
     } catch (e) {
       rethrow;
     }
+  }
+
+  Future<void> unfriend(String userId) async {
+    await _apiClient.delete(ApiEndpoints.unfriend(userId));
   }
 }

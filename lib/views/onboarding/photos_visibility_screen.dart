@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,29 +6,28 @@ import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_sizes.dart';
 import '../../core/utils/helpers.dart';
 import '../../providers/profile_provider.dart';
+import '../../providers/auth_provider.dart';
 import '../../routes/route_names.dart';
 import '../../widgets/custom_button.dart';
+import '../../core/network/api_endpoints.dart';
 
 class PhotosVisibilityScreen extends ConsumerStatefulWidget {
   const PhotosVisibilityScreen({super.key});
 
   @override
-  ConsumerState<PhotosVisibilityScreen> createState() => _PhotosVisibilityScreenState();
+  ConsumerState<PhotosVisibilityScreen> createState() =>
+      _PhotosVisibilityScreenState();
 }
 
-class _PhotosVisibilityScreenState extends ConsumerState<PhotosVisibilityScreen> {
-  File? _mainPhotoFile;
-  File? _optionalPhotoFile;
+class _PhotosVisibilityScreenState
+    extends ConsumerState<PhotosVisibilityScreen> {
   Uint8List? _mainPhotoBytes;
-  Uint8List? _optionalPhotoBytes;
   final _picker = ImagePicker();
-  
+
   bool _isUploadingMain = false;
-  bool _isUploadingOptional = false;
-  
+
   String _mainPhotoUrl = '';
-  String _optionalPhotoUrl = '';
-  
+
   String _selectedVisibility = 'approval'; // default matching mockup
 
   @override
@@ -37,7 +35,8 @@ class _PhotosVisibilityScreenState extends ConsumerState<PhotosVisibilityScreen>
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final profile = ref.read(currentProfileProvider).profile;
-      if (profile?.profilePicture != null && profile!.profilePicture.isNotEmpty) {
+      if (profile?.profilePicture != null &&
+          profile!.profilePicture.isNotEmpty) {
         setState(() {
           _mainPhotoUrl = profile.profilePicture;
         });
@@ -45,46 +44,34 @@ class _PhotosVisibilityScreenState extends ConsumerState<PhotosVisibilityScreen>
     });
   }
 
-  Future<void> _pickImage(bool isMain) async {
+  Future<void> _pickImage() async {
     try {
-      final pickedFile = await _picker.pickImage(source: ImageSource.gallery, imageQuality: 70);
+      final pickedFile = await _picker.pickImage(
+          source: ImageSource.gallery, imageQuality: 70);
       if (pickedFile != null) {
         final bytes = await pickedFile.readAsBytes();
         setState(() {
-          if (isMain) {
-            _mainPhotoFile = File(pickedFile.path);
-            _mainPhotoBytes = bytes;
-            _isUploadingMain = true;
-          } else {
-            _optionalPhotoFile = File(pickedFile.path);
-            _optionalPhotoBytes = bytes;
-            _isUploadingOptional = true;
-          }
+          _mainPhotoBytes = bytes;
+          _isUploadingMain = true;
         });
 
         // Upload to server
-        final success = await ref.read(currentProfileProvider.notifier).uploadPhoto(bytes, pickedFile.name);
+        final success = await ref
+            .read(currentProfileProvider.notifier)
+            .uploadPhoto(bytes, pickedFile.name);
         if (success && mounted) {
           final updatedProfile = ref.read(currentProfileProvider).profile;
           setState(() {
-            if (isMain) {
-              _mainPhotoUrl = updatedProfile?.profilePicture ?? '';
-              _isUploadingMain = false;
-            } else {
-              _optionalPhotoUrl = updatedProfile?.profilePicture ?? '';
-              _isUploadingOptional = false;
-            }
+            _mainPhotoUrl = updatedProfile?.profilePicture ?? '';
+            _isUploadingMain = false;
           });
           Helpers.showSnackBar(context, 'Photo uploaded successfully 📸');
         } else if (mounted) {
           setState(() {
-            if (isMain) {
-              _isUploadingMain = false;
-            } else {
-              _isUploadingOptional = false;
-            }
+            _isUploadingMain = false;
           });
-          Helpers.showSnackBar(context, 'Failed to upload photo', isError: true);
+          Helpers.showSnackBar(context, 'Failed to upload photo',
+              isError: true);
         }
       }
     } catch (e) {
@@ -94,32 +81,40 @@ class _PhotosVisibilityScreenState extends ConsumerState<PhotosVisibilityScreen>
 
   void _handleContinue() async {
     if (_mainPhotoUrl.isEmpty) {
-      Helpers.showSnackBar(context, 'Please upload at least a profile photo to continue', isError: true);
+      Helpers.showSnackBar(
+          context, 'Please upload at least a profile photo to continue',
+          isError: true);
       return;
     }
 
     // Set photo visibility and update profile state
-    final success = await ref.read(currentProfileProvider.notifier).setupProfile({
+    final success =
+        await ref.read(currentProfileProvider.notifier).setupProfile({
       'profilePicture': _mainPhotoUrl,
-      'height': _selectedVisibility == 'approval' ? 'private' : 'public', // mock visibility in height field or similar
+      'photoVisibility': _selectedVisibility,
     });
 
     if (success && mounted) {
+      await ref.read(authProvider.notifier).updateOnboardingProgress('privacy');
+      if (!mounted) return;
       Navigator.pushNamed(context, RouteNames.onboardingPrivacy);
     } else if (mounted) {
-      final error = ref.read(currentProfileProvider).error ?? 'Failed to update visibility settings';
+      final error = ref.read(currentProfileProvider).error ??
+          'Failed to update visibility settings';
       Helpers.showSnackBar(context, error, isError: true);
     }
   }
 
-  Widget buildOnboardingHeader(BuildContext context, int step, String title, String subtitle) {
+  Widget buildOnboardingHeader(
+      BuildContext context, int step, String title, String subtitle) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
             IconButton(
-              icon: const Icon(Icons.arrow_back_rounded, color: AppColors.textPrimary),
+              icon: const Icon(Icons.arrow_back_rounded,
+                  color: AppColors.textPrimary),
               onPressed: () {
                 if (Navigator.canPop(context)) {
                   Navigator.pop(context);
@@ -137,7 +132,8 @@ class _PhotosVisibilityScreenState extends ConsumerState<PhotosVisibilityScreen>
                 child: LinearProgressIndicator(
                   value: step / 5.0,
                   backgroundColor: Colors.grey.shade100,
-                  valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primary),
+                  valueColor:
+                      const AlwaysStoppedAnimation<Color>(AppColors.primary),
                   minHeight: 6,
                 ),
               ),
@@ -189,7 +185,6 @@ class _PhotosVisibilityScreenState extends ConsumerState<PhotosVisibilityScreen>
   Widget _buildPhotoPickerBox({
     required String title,
     required String subtitle,
-    required bool isMain,
     required bool isLoading,
     Uint8List? bytes,
     String? photoUrl,
@@ -198,60 +193,65 @@ class _PhotosVisibilityScreenState extends ConsumerState<PhotosVisibilityScreen>
     if (bytes != null) {
       imageProvider = MemoryImage(bytes);
     } else if (photoUrl != null && photoUrl.isNotEmpty) {
-      // In production, prepend the backend base URL if it's a relative path.
-      // Since HeartAble backend might run locally or use absolute URLs, we handle it appropriately.
-      // E.g., NetworkImage('http://localhost:5001$photoUrl') or similar.
-      // For now we assume photoUrl is a complete URL or the app handles it.
-      imageProvider = NetworkImage(photoUrl.startsWith('http') ? photoUrl : 'http://localhost:5001$photoUrl');
+      final baseUrl = ApiEndpoints.serverUrl;
+      imageProvider = NetworkImage(
+          photoUrl.startsWith('http') ? photoUrl : '$baseUrl$photoUrl');
     }
 
-    return Expanded(
-      child: GestureDetector(
-        onTap: () => _pickImage(isMain),
-        child: Container(
-          height: 160,
-          decoration: BoxDecoration(
-            color: Colors.grey.shade50,
-            borderRadius: BorderRadius.circular(AppSizes.r16),
-            border: Border.all(color: Colors.grey.shade200),
-            image: imageProvider != null 
-                ? DecorationImage(
-                    image: imageProvider, 
-                    fit: BoxFit.cover
-                  ) 
-                : null,
-          ),
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              if (imageProvider == null && !isLoading)
-                Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      isMain ? Icons.camera_alt_outlined : Icons.add_rounded,
-                      color: AppColors.primary,
-                      size: 28,
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      title,
-                      style: const TextStyle(fontSize: AppSizes.f14, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      subtitle,
-                      style: const TextStyle(fontSize: 10, color: AppColors.textSecondary),
-                    ),
-                  ],
-                ),
-              if (isLoading)
-                Container(
+    return GestureDetector(
+      onTap: _pickImage,
+      child: Container(
+        height: 180,
+        width: double.infinity,
+        decoration: BoxDecoration(
+          color: Colors.grey.shade50,
+          borderRadius: BorderRadius.circular(AppSizes.r16),
+          border: Border.all(
+              color: Colors.grey.shade300,
+              width: 1.5,
+              style: BorderStyle.solid),
+          image: imageProvider != null
+              ? DecorationImage(image: imageProvider, fit: BoxFit.cover)
+              : null,
+        ),
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            if (imageProvider == null && !isLoading)
+              Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(
+                    Icons.add_a_photo,
+                    color: AppColors.primary,
+                    size: 32,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    title,
+                    style: const TextStyle(
+                        fontSize: AppSizes.f14,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.textPrimary),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(
+                        fontSize: 12, color: AppColors.textSecondary),
+                  ),
+                ],
+              ),
+            if (isLoading)
+              Container(
+                decoration: BoxDecoration(
                   color: Colors.black.withValues(alpha: 0.3),
-                  child: const Center(child: CircularProgressIndicator(color: Colors.white)),
+                  borderRadius: BorderRadius.circular(AppSizes.r16),
                 ),
-            ],
-          ),
+                child: const Center(
+                    child: CircularProgressIndicator(color: Colors.white)),
+              ),
+          ],
         ),
       ),
     );
@@ -271,7 +271,8 @@ class _PhotosVisibilityScreenState extends ConsumerState<PhotosVisibilityScreen>
       ),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: AppSizes.p24, vertical: AppSizes.p16),
+          padding: const EdgeInsets.symmetric(
+              horizontal: AppSizes.p24, vertical: AppSizes.p16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -283,27 +284,13 @@ class _PhotosVisibilityScreenState extends ConsumerState<PhotosVisibilityScreen>
               ),
               const SizedBox(height: AppSizes.p24),
 
-              // Photo Picker Row (matches Image 9)
-              Row(
-                children: [
-                  _buildPhotoPickerBox(
-                    title: 'Profile photo',
-                    subtitle: 'Main',
-                    isMain: true,
-                    isLoading: _isUploadingMain,
-                    bytes: _mainPhotoBytes,
-                    photoUrl: _mainPhotoUrl,
-                  ),
-                  const SizedBox(width: 16),
-                  _buildPhotoPickerBox(
-                    title: 'Family-approved',
-                    subtitle: 'Optional',
-                    isMain: false,
-                    isLoading: _isUploadingOptional,
-                    bytes: _optionalPhotoBytes,
-                    photoUrl: _optionalPhotoUrl,
-                  ),
-                ],
+              // Main Photo Picker
+              _buildPhotoPickerBox(
+                title: 'Profile photo',
+                subtitle: 'Tap to upload a clear photo',
+                isLoading: _isUploadingMain,
+                bytes: _mainPhotoBytes,
+                photoUrl: _mainPhotoUrl,
               ),
               const SizedBox(height: AppSizes.p32),
 
@@ -324,16 +311,21 @@ class _PhotosVisibilityScreenState extends ConsumerState<PhotosVisibilityScreen>
                 child: Container(
                   padding: const EdgeInsets.all(AppSizes.p16),
                   decoration: BoxDecoration(
-                    color: _selectedVisibility == 'everyone' ? Colors.pink.shade50.withValues(alpha: 0.2) : Colors.white,
+                    color: _selectedVisibility == 'everyone'
+                        ? Colors.pink.shade50.withValues(alpha: 0.2)
+                        : Colors.white,
                     borderRadius: BorderRadius.circular(AppSizes.r16),
                     border: Border.all(
-                      color: _selectedVisibility == 'everyone' ? AppColors.primary : Colors.grey.shade200,
+                      color: _selectedVisibility == 'everyone'
+                          ? AppColors.primary
+                          : Colors.grey.shade200,
                       width: _selectedVisibility == 'everyone' ? 2 : 1,
                     ),
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.remove_red_eye_outlined, color: AppColors.textSecondary, size: 24),
+                      const Icon(Icons.remove_red_eye_outlined,
+                          color: AppColors.textSecondary, size: 24),
                       const SizedBox(width: 16),
                       const Expanded(
                         child: Column(
@@ -341,12 +333,17 @@ class _PhotosVisibilityScreenState extends ConsumerState<PhotosVisibilityScreen>
                           children: [
                             Text(
                               'Show to everyone',
-                              style: TextStyle(fontSize: AppSizes.f14, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                              style: TextStyle(
+                                  fontSize: AppSizes.f14,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.textPrimary),
                             ),
                             SizedBox(height: 4),
                             Text(
                               'Visible on your match card.',
-                              style: TextStyle(fontSize: AppSizes.f12, color: AppColors.textSecondary),
+                              style: TextStyle(
+                                  fontSize: AppSizes.f12,
+                                  color: AppColors.textSecondary),
                             ),
                           ],
                         ),
@@ -356,7 +353,8 @@ class _PhotosVisibilityScreenState extends ConsumerState<PhotosVisibilityScreen>
                         groupValue: _selectedVisibility,
                         activeColor: AppColors.primary,
                         onChanged: (val) {
-                          if (val != null) setState(() => _selectedVisibility = val);
+                          if (val != null)
+                            setState(() => _selectedVisibility = val);
                         },
                       ),
                     ],
@@ -370,16 +368,21 @@ class _PhotosVisibilityScreenState extends ConsumerState<PhotosVisibilityScreen>
                 child: Container(
                   padding: const EdgeInsets.all(AppSizes.p16),
                   decoration: BoxDecoration(
-                    color: _selectedVisibility == 'approval' ? Colors.pink.shade50.withValues(alpha: 0.2) : Colors.white,
+                    color: _selectedVisibility == 'approval'
+                        ? Colors.pink.shade50.withValues(alpha: 0.2)
+                        : Colors.white,
                     borderRadius: BorderRadius.circular(AppSizes.r16),
                     border: Border.all(
-                      color: _selectedVisibility == 'approval' ? AppColors.primary : Colors.grey.shade200,
+                      color: _selectedVisibility == 'approval'
+                          ? AppColors.primary
+                          : Colors.grey.shade200,
                       width: _selectedVisibility == 'approval' ? 2 : 1,
                     ),
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.shield_outlined, color: AppColors.textSecondary, size: 24),
+                      const Icon(Icons.shield_outlined,
+                          color: AppColors.textSecondary, size: 24),
                       const SizedBox(width: 16),
                       const Expanded(
                         child: Column(
@@ -387,12 +390,17 @@ class _PhotosVisibilityScreenState extends ConsumerState<PhotosVisibilityScreen>
                           children: [
                             Text(
                               'Show after approval',
-                              style: TextStyle(fontSize: AppSizes.f14, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                              style: TextStyle(
+                                  fontSize: AppSizes.f14,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.textPrimary),
                             ),
                             SizedBox(height: 4),
                             Text(
                               'Visible once you accept a request.',
-                              style: TextStyle(fontSize: AppSizes.f12, color: AppColors.textSecondary),
+                              style: TextStyle(
+                                  fontSize: AppSizes.f12,
+                                  color: AppColors.textSecondary),
                             ),
                           ],
                         ),
@@ -402,7 +410,8 @@ class _PhotosVisibilityScreenState extends ConsumerState<PhotosVisibilityScreen>
                         groupValue: _selectedVisibility,
                         activeColor: AppColors.primary,
                         onChanged: (val) {
-                          if (val != null) setState(() => _selectedVisibility = val);
+                          if (val != null)
+                            setState(() => _selectedVisibility = val);
                         },
                       ),
                     ],

@@ -30,20 +30,26 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   void _handleLogin() async {
     if (_formKey.currentState!.validate()) {
       final success = await ref.read(authProvider.notifier).login(
-        loginKey: _loginKeyController.text.trim(),
-        password: _passwordController.text,
-      );
+            loginKey: _loginKeyController.text.trim(),
+            password: _passwordController.text,
+          );
 
       if (success && mounted) {
         final authState = ref.read(authProvider);
         if (authState.isOnboardingCompleted) {
           if (authState.user?.verificationStatus == 'Verified') {
-            Navigator.pushNamedAndRemoveUntil(context, RouteNames.home, (route) => false);
+            Navigator.pushNamedAndRemoveUntil(
+                context, RouteNames.home, (route) => false);
           } else {
-            Navigator.pushNamedAndRemoveUntil(context, RouteNames.onboardingComplete, (route) => false);
+            Navigator.pushNamedAndRemoveUntil(
+                context, RouteNames.onboardingComplete, (route) => false);
           }
         } else {
-          Navigator.pushNamedAndRemoveUntil(context, RouteNames.onboardingCreator, (route) => false);
+          Navigator.pushNamedAndRemoveUntil(
+              context,
+              RouteNames.routeForOnboardingStep(
+                  authState.user?.onboardingStep ?? 'basic'),
+              (route) => false);
         }
       } else if (mounted) {
         final error = ref.read(authProvider).errorMessage ?? 'Login failed';
@@ -64,15 +70,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       final authState = ref.read(authProvider);
       if (authState.isOnboardingCompleted) {
         if (authState.user?.verificationStatus == 'Verified') {
-          Navigator.pushNamedAndRemoveUntil(context, RouteNames.home, (route) => false);
+          Navigator.pushNamedAndRemoveUntil(
+              context, RouteNames.home, (route) => false);
         } else {
-          Navigator.pushNamedAndRemoveUntil(context, RouteNames.onboardingComplete, (route) => false);
+          Navigator.pushNamedAndRemoveUntil(
+              context, RouteNames.onboardingComplete, (route) => false);
         }
       } else {
-        Navigator.pushNamedAndRemoveUntil(context, RouteNames.onboardingCreator, (route) => false);
+        Navigator.pushNamedAndRemoveUntil(
+            context,
+            RouteNames.routeForOnboardingStep(
+                authState.user?.onboardingStep ?? 'basic'),
+            (route) => false);
       }
     } else if (mounted) {
-      final error = ref.read(authProvider).errorMessage ?? 'Social sign in failed';
+      final error =
+          ref.read(authProvider).errorMessage ?? 'Social sign in failed';
       Helpers.showSnackBar(context, error, isError: true);
     }
   }
@@ -106,7 +119,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 const SizedBox(height: AppSizes.p16),
-                
+
                 // Small Logo Icon inside rounded square (matches Image 4)
                 Container(
                   height: 48,
@@ -162,7 +175,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   keyboardType: TextInputType.emailAddress,
                   decoration: InputDecoration(
                     hintText: 'e.g. john@email.com or +92312000000',
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 16),
                     fillColor: AppColors.inputBackground,
                     filled: true,
                     border: OutlineInputBorder(
@@ -207,12 +221,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   obscureText: _obscurePassword,
                   decoration: InputDecoration(
                     hintText: 'Enter your password',
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 16),
                     fillColor: AppColors.inputBackground,
                     filled: true,
                     suffixIcon: IconButton(
                       icon: Icon(
-                        _obscurePassword ? Icons.visibility_off : Icons.visibility,
+                        _obscurePassword
+                            ? Icons.visibility_off
+                            : Icons.visibility,
                         color: Colors.grey,
                       ),
                       onPressed: () {
@@ -258,7 +275,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     Expanded(child: Divider(color: Colors.grey.shade200)),
                     const Padding(
                       padding: EdgeInsets.symmetric(horizontal: AppSizes.p16),
-                      child: Text('OR', style: TextStyle(color: AppColors.textSecondary, fontWeight: FontWeight.w500)),
+                      child: Text('OR',
+                          style: TextStyle(
+                              color: AppColors.textSecondary,
+                              fontWeight: FontWeight.w500)),
                     ),
                     Expanded(child: Divider(color: Colors.grey.shade200)),
                   ],
@@ -278,7 +298,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   child: const Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(Icons.g_mobiledata_rounded, size: 24, color: AppColors.textPrimary),
+                      Icon(Icons.g_mobiledata_rounded,
+                          size: 24, color: AppColors.textPrimary),
                       SizedBox(width: 8),
                       Text(
                         'Continue with Google',
@@ -306,7 +327,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   child: const Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(Icons.apple_rounded, size: 20, color: AppColors.textPrimary),
+                      Icon(Icons.apple_rounded,
+                          size: 20, color: AppColors.textPrimary),
                       SizedBox(width: 8),
                       Text(
                         'Continue with Apple',
@@ -339,14 +361,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
                 // Footer security banner (matches Image 4)
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: AppSizes.p16, vertical: AppSizes.p12),
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: AppSizes.p16, vertical: AppSizes.p12),
                   decoration: BoxDecoration(
                     color: const Color(0xFFE0F2F1), // Light green-teal banner
                     borderRadius: BorderRadius.circular(AppSizes.r12),
                   ),
                   child: const Row(
                     children: [
-                      Icon(Icons.lock_outline_rounded, color: Colors.teal, size: 20),
+                      Icon(Icons.lock_outline_rounded,
+                          color: Colors.teal, size: 20),
                       SizedBox(width: 12),
                       Expanded(
                         child: Text(

@@ -20,6 +20,22 @@ export default function ProfileVerification() {
   const [selectedProfile, setSelectedProfile] = useState(null);
   const [fullDetails, setFullDetails] = useState(null);
   const [loadingDetails, setLoadingDetails] = useState(false);
+
+  const calculateAge = (dobString) => {
+    if (!dobString) return '25';
+    try {
+      let date;
+      if (dobString.includes('/')) {
+        const parts = dobString.split('/');
+        if (parts.length === 3) date = new Date(parts[2], parts[1] - 1, parts[0]);
+      } else {
+        date = new Date(dobString);
+      }
+      if (!date || isNaN(date.getTime())) return '25';
+      const ageDifMs = Date.now() - date.getTime();
+      return Math.abs(new Date(ageDifMs).getUTCFullYear() - 1970);
+    } catch { return '25'; }
+  };
   const [rejectReason, setRejectReason] = useState('');
   const [showRejectForm, setShowRejectForm] = useState(false);
   const [submittingAction, setSubmittingAction] = useState(false);
@@ -301,12 +317,14 @@ export default function ProfileVerification() {
                         <span>Personal Information</span>
                       </h3>
                       <div style={styles.detailsList}>
-                        <div style={styles.detailRow}><span style={styles.detailLabel}>Age / Gender:</span> <span>{fullDetails?.profile?.age} Years / {fullDetails?.profile?.gender}</span></div>
+                        <div style={styles.detailRow}><span style={styles.detailLabel}>Age / Gender:</span> <span>{calculateAge(fullDetails?.profile?.dateOfBirth)} Years / {fullDetails?.profile?.gender}</span></div>
                         <div style={styles.detailRow}><span style={styles.detailLabel}>Marital Status:</span> <span>{fullDetails?.profile?.maritalStatus}</span></div>
                         <div style={styles.detailRow}><span style={styles.detailLabel}>Location:</span> <span>{fullDetails?.profile?.city}, {fullDetails?.profile?.country}</span></div>
                         <div style={styles.detailRow}><span style={styles.detailLabel}>Religion / Sect:</span> <span>{fullDetails?.profile?.religion} {fullDetails?.profile?.sect ? `(${fullDetails.profile.sect})` : ''}</span></div>
                         <div style={styles.detailRow}><span style={styles.detailLabel}>Education:</span> <span>{fullDetails?.profile?.education || 'Not specified'}</span></div>
-                        <div style={styles.detailRow}><span style={styles.detailLabel}>Profession:</span> <span>{fullDetails?.profile?.profession || fullDetails?.profile?.occupation || 'Not specified'}</span></div>
+                        <div style={styles.detailRow}><span style={styles.detailLabel}>Profession:</span> <span>{fullDetails?.profile?.profession || 'Not specified'}</span></div>
+                        <div style={styles.detailRow}><span style={styles.detailLabel}>Employment Status:</span> <span>{fullDetails?.profile?.occupation || 'Not specified'}</span></div>
+                        <div style={styles.detailRow}><span style={styles.detailLabel}>Languages:</span> <span>{fullDetails?.profile?.languagesSpoken && fullDetails.profile.languagesSpoken.length > 0 ? fullDetails.profile.languagesSpoken.join(', ') : 'Not specified'}</span></div>
                         <div style={styles.detailRow}><span style={styles.detailLabel}>Height:</span> <span>{fullDetails?.profile?.height || 'Not specified'}</span></div>
                       </div>
                     </div>

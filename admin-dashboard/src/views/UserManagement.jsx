@@ -19,13 +19,29 @@ import {
 export default function UserManagement() {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [blockFilter, setBlockFilter] = useState('');
   const [selectedUser, setSelectedUser] = useState(null);
   const [fullDetails, setFullDetails] = useState(null);
   const [loadingDetails, setLoadingDetails] = useState(false);
+
+  const calculateAge = (dobString) => {
+    if (!dobString) return '25';
+    try {
+      let date;
+      if (dobString.includes('/')) {
+        const parts = dobString.split('/');
+        if (parts.length === 3) date = new Date(parts[2], parts[1] - 1, parts[0]);
+      } else {
+        date = new Date(dobString);
+      }
+      if (!date || isNaN(date.getTime())) return '25';
+      const ageDifMs = Date.now() - date.getTime();
+      return Math.abs(new Date(ageDifMs).getUTCFullYear() - 1970);
+    } catch { return '25'; }
+  };
   const [submittingAction, setSubmittingAction] = useState(false);
 
   useEffect(() => {
@@ -377,12 +393,14 @@ export default function UserManagement() {
                         <span>Profile Particulars</span>
                       </h3>
                       <div style={styles.detailsList}>
-                        <div style={styles.detailRow}><span style={styles.detailLabel}>Age / Gender:</span> <span>{fullDetails?.profile?.age} Years / {fullDetails?.profile?.gender}</span></div>
+                        <div style={styles.detailRow}><span style={styles.detailLabel}>Age / Gender:</span> <span>{calculateAge(fullDetails?.profile?.dateOfBirth)} Years / {fullDetails?.profile?.gender}</span></div>
                         <div style={styles.detailRow}><span style={styles.detailLabel}>Marital Status:</span> <span>{fullDetails?.profile?.maritalStatus}</span></div>
                         <div style={styles.detailRow}><span style={styles.detailLabel}>Location:</span> <span>{fullDetails?.profile?.city}, {fullDetails?.profile?.country}</span></div>
                         <div style={styles.detailRow}><span style={styles.detailLabel}>Religion / Sect:</span> <span>{fullDetails?.profile?.religion} {fullDetails?.profile?.sect ? `(${fullDetails.profile.sect})` : ''}</span></div>
                         <div style={styles.detailRow}><span style={styles.detailLabel}>Education:</span> <span>{fullDetails?.profile?.education || 'Not specified'}</span></div>
-                        <div style={styles.detailRow}><span style={styles.detailLabel}>Profession:</span> <span>{fullDetails?.profile?.profession || fullDetails?.profile?.occupation || 'Not specified'}</span></div>
+                        <div style={styles.detailRow}><span style={styles.detailLabel}>Profession:</span> <span>{fullDetails?.profile?.profession || 'Not specified'}</span></div>
+                        <div style={styles.detailRow}><span style={styles.detailLabel}>Employment Status:</span> <span>{fullDetails?.profile?.occupation || 'Not specified'}</span></div>
+                        <div style={styles.detailRow}><span style={styles.detailLabel}>Languages:</span> <span>{fullDetails?.profile?.languagesSpoken && fullDetails.profile.languagesSpoken.length > 0 ? fullDetails.profile.languagesSpoken.join(', ') : 'Not specified'}</span></div>
                         <div style={styles.detailRow}><span style={styles.detailLabel}>Height:</span> <span>{fullDetails?.profile?.height || 'Not specified'}</span></div>
                       </div>
                     </div>
@@ -442,6 +460,20 @@ export default function UserManagement() {
                         <div style={styles.detailRow}><span style={styles.detailLabel}>Religious Pref:</span> <span>{fullDetails?.profile?.religiousPreference || 'Not specified'}</span></div>
                       </div>
                     </div>
+
+                    {fullDetails?.profile?.aboutMe && (
+                      <div style={styles.sectionCard}>
+                        <h4 style={styles.cardHeaderSmall}>About Me</h4>
+                        <p style={styles.storyText}>{fullDetails.profile.aboutMe}</p>
+                      </div>
+                    )}
+
+                    {fullDetails?.profile?.myStory && (
+                      <div style={styles.sectionCard}>
+                        <h4 style={styles.cardHeaderSmall}>My Story</h4>
+                        <p style={styles.storyText}>{fullDetails.profile.myStory}</p>
+                      </div>
+                    )}
                   </div>
                 </div>
 

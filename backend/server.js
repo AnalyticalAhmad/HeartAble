@@ -3,6 +3,7 @@ const http = require('http');
 const socketio = require('socket.io');
 const cors = require('cors');
 const path = require('path');
+const jwt = require('jsonwebtoken');
 require('dotenv').config();
 
 const connectDB = async () => {
@@ -44,9 +45,9 @@ const adminRoutes = require('./routes/adminRoutes');
 // Import message models for socket persistence
 const Message = require('./models/Message');
 const Conversation = require('./models/Conversation');
-
-// Connect to Database
-connectDB();
+const User = require('./models/User');
+const Profile = require('./models/Profile');
+const { sendPush } = require('./utils/pushNotifications');
 
 const app = express();
 const server = http.createServer(app);
@@ -83,6 +84,26 @@ app.get('/', (req, res) => {
   res.json({ status: 'HeartAble REST API is running successfully' });
 });
 
+io.use(async (socket, next) => {
+  try {
+    const token = socket.handshake.auth?.token;
+    if (!token) return next(new Error('Authentication required'));
+
+    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'heartable_jwt_secret_key_123');
+    if (decoded.type === 'refresh') return next(new Error('Invalid socket token'));
+
+    const user = await User.findById(decoded.id).select('accountStatus tokenVersion');
+    if (!user || user.accountStatus === 'Blocked' || (decoded.version !== undefined && user.tokenVersion !== decoded.version)) {
+      return next(new Error('Session is no longer valid'));
+    }
+
+    socket.userId = user.id;
+    next();
+  } catch (_) {
+    next(new Error('Invalid socket token'));
+  }
+});
+
 // Real-time Chat Socket handlers
 io.on('connection', (socket) => {
   console.log(`Socket Connected: ${socket.id}`);
@@ -100,25 +121,61 @@ io.on('connection', (socket) => {
   });
 
   // User sends message
-  socket.on('sendMessage', async ({ conversationId, senderId, messageText, messageType }) => {
+  socket.on('sendMessage', async ({ conversationId, messageText, messageType }) => {
     try {
       // 1. Save message to Database
       const message = await Message.create({
         conversationId,
-        senderId,
+        senderId: socket.userId,
         messageText,
         messageType: messageType || 'Text',
         readStatus: false
       });
 
       // 2. Update Conversation with latest details
-      await Conversation.findByIdAndUpdate(conversationId, {
-        lastMessage: messageText,
-        lastMessageTime: new Date()
-      });
+      const conversation = await Conversation.findByIdAndUpdate(
+        conversationId, 
+        {
+          lastMessage: messageText,
+          lastMessageTime: new Date(),
+          lastMessageSenderId: socket.userId
+        },
+        { new: true } // Return updated doc
+      );
 
       // 3. Broadcast message to all users in the conversation room
       io.to(conversationId).emit('message', message);
+
+      // 4. Alert recipient globally
+      if (conversation && conversation.participants) {
+        const recipients = conversation.participants.filter(p => p.toString() !== socket.userId.toString());
+        const [sender, senderProfile] = await Promise.all([
+          User.findById(socket.userId).select('fullName').lean(),
+          Profile.findOne({ userId: socket.userId }).select('profilePicture').lean()
+        ]);
+        const alertPayload = {
+          conversationId: conversationId.toString(),
+          messageId: message._id.toString(),
+          senderId: socket.userId.toString(),
+          senderName: sender?.fullName || 'HeartAble member',
+          senderPhoto: senderProfile?.profilePicture || '',
+          body: messageText
+        };
+
+        await Promise.all(recipients.map(async (recipientId) => {
+          io.to(recipientId.toString()).emit('newMessageAlert', alertPayload);
+          try {
+            await sendPush(recipientId, {
+              title: alertPayload.senderName,
+              body: messageText,
+              type: 'chat',
+              data: alertPayload
+            });
+          } catch (error) {
+            console.error('Chat push failed:', error.message);
+          }
+        }));
+      }
     } catch (error) {
       console.error('Error handling socket message:', error);
       socket.emit('error', { message: 'Failed to send message' });
@@ -133,6 +190,11 @@ io.on('connection', (socket) => {
 
 const PORT = process.env.PORT || 5000;
 
-server.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
-});
+const startServer = async () => {
+  await connectDB();
+  server.listen(PORT, () => {
+    console.log(`Server running on port ${PORT}`);
+  });
+};
+
+startServer();

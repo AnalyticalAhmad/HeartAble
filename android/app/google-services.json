@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1097094159797",
+    "project_id": "heartable-9ba2f",
+    "storage_bucket": "heartable-9ba2f.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1097094159797:android:da7f100419ebfc86d24dfc",
+        "android_client_info": {
+          "package_name": "com.example.heartable"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBJpWDtHMnzhYwBOekKJcjf_y3eSrbJijY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

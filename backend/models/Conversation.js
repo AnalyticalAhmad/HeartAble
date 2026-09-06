@@ -13,6 +13,11 @@ const ConversationSchema = new mongoose.Schema({
   lastMessageTime: {
     type: Date,
     default: Date.now
+  },
+  lastMessageSenderId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    default: null
   }
 }, {
   timestamps: true

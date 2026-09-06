@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'auth_provider.dart';
+import 'proposal_provider.dart';
 import '../services/profile_service.dart';
 import '../models/profile_model.dart';
 
@@ -58,10 +59,18 @@ class CurrentProfileNotifier extends StateNotifier<ProfileState> {
     try {
       final data = await _profileService.fetchMyProfile();
       state = ProfileState(
-        profile: data['profile'] != null ? ProfileModel.fromJson(data['profile']) : null,
-        disability: data['disability'] != null ? DisabilityInfoModel.fromJson(data['disability']) : null,
-        preferences: data['preferences'] != null ? PartnerPreferencesModel.fromJson(data['preferences']) : null,
-        privacy: data['privacy'] != null ? PrivacySettingsModel.fromJson(data['privacy']) : null,
+        profile: data['profile'] != null
+            ? ProfileModel.fromJson(data['profile'])
+            : null,
+        disability: data['disability'] != null
+            ? DisabilityInfoModel.fromJson(data['disability'])
+            : null,
+        preferences: data['preferences'] != null
+            ? PartnerPreferencesModel.fromJson(data['preferences'])
+            : null,
+        privacy: data['privacy'] != null
+            ? PrivacySettingsModel.fromJson(data['privacy'])
+            : null,
         isLoading: false,
       );
     } catch (e) {
@@ -97,6 +106,24 @@ class CurrentProfileNotifier extends StateNotifier<ProfileState> {
     }
   }
 
+  // Update Name
+  Future<bool> updateName(String fullName) async {
+    state = state.copyWith(isLoading: true);
+    try {
+      final updatedName = await _profileService.updateName(fullName);
+      if (state.profile != null) {
+        state = state.copyWith(
+          profile: state.profile!.copyWith(fullName: updatedName),
+          isLoading: false,
+        );
+      }
+      return true;
+    } catch (e) {
+      state = state.copyWith(error: e.toString(), isLoading: false);
+      return false;
+    }
+  }
+
   // Setup disability info
   Future<bool> setupDisability({
     required List<String> categories,
@@ -104,6 +131,8 @@ class CurrentProfileNotifier extends StateNotifier<ProfileState> {
     required bool wheelchair,
     required bool independentLiving,
     String? notes,
+    String? categoryDetails,
+    String? otherSupportDetails,
   }) async {
     state = state.copyWith(isLoading: true);
     try {
@@ -113,6 +142,8 @@ class CurrentProfileNotifier extends StateNotifier<ProfileState> {
         wheelchair: wheelchair,
         independentLiving: independentLiving,
         notes: notes,
+        categoryDetails: categoryDetails,
+        otherSupportDetails: otherSupportDetails,
       );
       state = state.copyWith(disability: disability, isLoading: false);
       return true;
@@ -180,7 +211,8 @@ class CurrentProfileNotifier extends StateNotifier<ProfileState> {
   Future<bool> uploadPhoto(List<int> imageBytes, String fileName) async {
     state = state.copyWith(isLoading: true);
     try {
-      final url = await _profileService.uploadProfilePhoto(imageBytes, fileName);
+      final url =
+          await _profileService.uploadProfilePhoto(imageBytes, fileName);
       if (state.profile != null) {
         state = state.copyWith(
           profile: state.profile!.copyWith(profilePicture: url),
@@ -219,13 +251,15 @@ class CurrentProfileNotifier extends StateNotifier<ProfileState> {
   }
 }
 
-final currentProfileProvider = StateNotifierProvider<CurrentProfileNotifier, ProfileState>((ref) {
+final currentProfileProvider =
+    StateNotifierProvider<CurrentProfileNotifier, ProfileState>((ref) {
   return CurrentProfileNotifier(ref.watch(profileServiceProvider));
 });
 
 // Extension to update ProfileModel fields easily
 extension ProfileModelExtension on ProfileModel {
   ProfileModel copyWith({
+    String? fullName,
     String? profilePicture,
     String? dateOfBirth,
     String? gender,
@@ -245,6 +279,7 @@ extension ProfileModelExtension on ProfileModel {
     return ProfileModel(
       id: id,
       userId: userId,
+      fullName: fullName ?? this.fullName,
       profilePicture: profilePicture ?? this.profilePicture,
       dateOfBirth: dateOfBirth ?? this.dateOfBirth,
       gender: gender ?? this.gender,
@@ -264,11 +299,14 @@ extension ProfileModelExtension on ProfileModel {
   }
 }
 
-// 4. Suggested Matches Match Engine Provider
-class SuggestedMatchesNotifier extends StateNotifier<AsyncValue<List<Map<String, dynamic>>>> {
+// 5. Suggested Matches Notifier (For Home/Feed)
+class SuggestedMatchesNotifier
+    extends StateNotifier<AsyncValue<List<Map<String, dynamic>>>> {
   final ProfileService _profileService;
+  final Ref _ref;
 
-  SuggestedMatchesNotifier(this._profileService) : super(const AsyncValue.loading()) {
+  SuggestedMatchesNotifier(this._profileService, this._ref)
+      : super(const AsyncValue.loading()) {
     loadSuggestions();
   }
 
@@ -282,14 +320,39 @@ class SuggestedMatchesNotifier extends StateNotifier<AsyncValue<List<Map<String,
     }
   }
 
+  void markUnmatched(String targetUserId) {
+    final currentList = state.value;
+    if (currentList == null) return;
+
+    state = AsyncValue.data(
+      currentList.map((item) {
+        final profile = item['profile'] as ProfileModel;
+        if (profile.userId != targetUserId) return item;
+        return {
+          ...item,
+          'isMatched': false,
+          'isLiked': false,
+          'hasLikedMe': false,
+          'requestToMeId': null,
+          'isProposed': false,
+          'hasProposedToMe': false,
+          'proposalToMeId': null,
+        };
+      }).toList(),
+    );
+  }
+
   // Like action
   Future<void> likeProfile(String targetUserId) async {
     final currentList = state.value;
     if (currentList == null) return;
-    
+
     try {
       await _profileService.expressInterest(targetUserId);
-      
+
+      // Notify proposal provider to refresh inbox state
+      _ref.read(proposalInboxProvider.notifier).fetchInbox();
+
       // Update local state without full reload
       final updatedList = currentList.map((item) {
         final profile = item['profile'] as ProfileModel;
@@ -299,19 +362,20 @@ class SuggestedMatchesNotifier extends StateNotifier<AsyncValue<List<Map<String,
         return item;
       }).toList();
       state = AsyncValue.data(updatedList);
-    } catch (e) {
-      print('Failed to express interest: $e');
-    }
+    } catch (_) {}
   }
 
   // Cancel interest action
   Future<void> cancelInterest(String targetUserId) async {
     final currentList = state.value;
     if (currentList == null) return;
-    
+
     try {
       await _profileService.cancelInterest(targetUserId);
-      
+
+      // Notify proposal provider to refresh inbox state
+      _ref.read(proposalInboxProvider.notifier).fetchInbox();
+
       // Update local state without full reload
       final updatedList = currentList.map((item) {
         final profile = item['profile'] as ProfileModel;
@@ -321,12 +385,27 @@ class SuggestedMatchesNotifier extends StateNotifier<AsyncValue<List<Map<String,
         return item;
       }).toList();
       state = AsyncValue.data(updatedList);
-    } catch (e) {
-      print('Failed to cancel interest: $e');
+    } catch (_) {}
+  }
+
+  Future<bool> unfriend(String targetUserId) async {
+    final currentList = state.value;
+    if (currentList == null) return false;
+
+    try {
+      await _profileService.unfriend(targetUserId);
+
+      markUnmatched(targetUserId);
+
+      await _ref.read(proposalInboxProvider.notifier).fetchInbox();
+      return true;
+    } catch (_) {
+      return false;
     }
   }
 }
 
-final suggestedMatchesProvider = StateNotifierProvider<SuggestedMatchesNotifier, AsyncValue<List<Map<String, dynamic>>>>((ref) {
-  return SuggestedMatchesNotifier(ref.watch(profileServiceProvider));
+final suggestedMatchesProvider = StateNotifierProvider<SuggestedMatchesNotifier,
+    AsyncValue<List<Map<String, dynamic>>>>((ref) {
+  return SuggestedMatchesNotifier(ref.watch(profileServiceProvider), ref);
 });

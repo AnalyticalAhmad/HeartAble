@@ -5,7 +5,11 @@ const PrivacySettings = require('../models/PrivacySettings');
 const User = require('../models/User');
 const Interest = require('../models/Interest');
 const Proposal = require('../models/Proposal');
+const Notification = require('../models/Notification');
+const { sendPush } = require('../utils/pushNotifications');
 const path = require('path');
+const mongoose = require('mongoose');
+const { calculateCompatibility } = require('../utils/compatibility');
 
 // @desc    Setup/Update demographic profile (Step 1 & 5)
 // @route   POST /api/profiles/setup
@@ -31,7 +35,10 @@ exports.setupProfile = async (req, res) => {
       interests,
       foodPreference,
       smoking,
-      religiousPreference
+      religiousPreference,
+      personalityTags,
+      profilePicture,
+      photoVisibility
     } = req.body;
 
     let profile = await Profile.findOne({ userId: req.user.id });
@@ -56,8 +63,19 @@ exports.setupProfile = async (req, res) => {
       interests,
       foodPreference,
       smoking,
-      religiousPreference
+      religiousPreference,
+      personalityTags
     };
+
+    if (profilePicture !== undefined) profileData.profilePicture = profilePicture;
+    if (photoVisibility !== undefined) profileData.photoVisibility = photoVisibility;
+
+    // Remove undefined fields so they don't overwrite existing data in MongoDB
+    Object.keys(profileData).forEach(key => {
+      if (profileData[key] === undefined) {
+        delete profileData[key];
+      }
+    });
 
     if (profile) {
       profile = await Profile.findOneAndUpdate(
@@ -84,7 +102,7 @@ exports.setupProfile = async (req, res) => {
 // @access  Private
 exports.setupDisability = async (req, res) => {
   try {
-    const { disabilityCategory, disabilityDescription, wheelchairUser, independentLiving, additionalNotes } = req.body;
+    const { disabilityCategory, disabilityDescription, wheelchairUser, independentLiving, additionalNotes, categoryDetails, otherSupportDetails } = req.body;
 
     let disability = await DisabilityInfo.findOne({ userId: req.user.id });
 
@@ -94,7 +112,9 @@ exports.setupDisability = async (req, res) => {
       disabilityDescription,
       wheelchairUser: wheelchairUser === true || wheelchairUser === 'true',
       independentLiving: independentLiving === true || independentLiving === 'true',
-      additionalNotes
+      additionalNotes,
+      categoryDetails,
+      otherSupportDetails
     };
 
     if (disability) {
@@ -245,7 +265,6 @@ exports.uploadPhoto = async (req, res) => {
 exports.getSuggestedProfiles = async (req, res) => {
   try {
     // 1. Get current user profile details
-    const myUser = await User.findById(req.user.id);
     const myProfile = await Profile.findOne({ userId: req.user.id });
     
     if (!myProfile) {
@@ -285,82 +304,15 @@ exports.getSuggestedProfiles = async (req, res) => {
         // For flexibility, we will check if they have a gender preference (can expand in the future)
       }
 
-      // Fetch other user's disability/privacy details
+      // Fetch the candidate information needed for compatibility scoring.
       const otherDisability = await DisabilityInfo.findOne({ userId: profile.userId._id });
-      const otherPrivacy = await PrivacySettings.findOne({ userId: profile.userId._id });
-
-      // Match Compatibility Score Calculator
-      let score = 50; // Base score
-
-      // Age preference matching
-      if (myPreferences && myPreferences.preferredAgeRange) {
-        const minAge = myPreferences.preferredAgeRange.min || 18;
-        const maxAge = myPreferences.preferredAgeRange.max || 70;
-        
-        // Calculate age from dateOfBirth
-        let profileAge = 25; // Default fallback
-        if (profile.dateOfBirth) {
-          const dob = new Date(profile.dateOfBirth);
-          const ageDifMs = Date.now() - dob.getTime();
-          const ageDate = new Date(ageDifMs);
-          profileAge = Math.abs(ageDate.getUTCFullYear() - 1970);
-        }
-
-        if (profileAge >= minAge && profileAge <= maxAge) {
-          score += 15;
-        } else {
-          score -= 10;
-        }
-      }
-
-      // Religion matching
-      if (myPreferences && myPreferences.religionPreference && myPreferences.religionPreference !== 'Any') {
-        if (profile.religion.toLowerCase() === myPreferences.religionPreference.toLowerCase()) {
-          score += 15;
-        }
-      } else if (profile.religion === myProfile.religion) {
-        score += 10; // Soft boost for same religion
-      }
-
-      // City/Country matching
-      if (myPreferences && myPreferences.preferredCountry && myPreferences.preferredCountry !== 'Any') {
-        if (profile.country.toLowerCase() === myPreferences.preferredCountry.toLowerCase()) {
-          score += 10;
-          if (myPreferences.preferredCity && myPreferences.preferredCity !== 'Any') {
-            if (profile.city.toLowerCase() === myPreferences.preferredCity.toLowerCase()) {
-              score += 10;
-            }
-          }
-        }
-      } else if (profile.country === myProfile.country) {
-        score += 8;
-        if (profile.city === myProfile.city) {
-          score += 8;
-        }
-      }
-
-      // Disability Acceptance Matching (Crucial for HeartAble)
-      if (myPreferences && myPreferences.disabilityPreference && myPreferences.disabilityPreference.length > 0 && otherDisability) {
-        // Check if any of other user's disability categories match my preferred types
-        const hasMatchingCategory = otherDisability.disabilityCategory.some(cat => 
-          myPreferences.disabilityPreference.includes(cat)
-        );
-        if (hasMatchingCategory) {
-          score += 20;
-        }
-      } else {
-        score += 10; // Neutral fallback
-      }
-
-      // Education Matching
-      if (myPreferences && myPreferences.educationPreference && myPreferences.educationPreference !== 'Any') {
-        if (profile.education.toLowerCase().includes(myPreferences.educationPreference.toLowerCase())) {
-          score += 10;
-        }
-      }
-
-      // Normalize score between 60% and 98% for realistic dating feel
-      const matchPercentage = Math.min(98, Math.max(60, score));
+      const compatibility = calculateCompatibility({
+        currentProfile: myProfile,
+        currentDisability: myDisability,
+        preferences: myPreferences,
+        candidateProfile: profile,
+        candidateDisability: otherDisability,
+      });
 
       // Check if they liked us
       const hasLikedMeInterest = await Interest.findOne({ senderId: profile.userId._id, receiverId: req.user.id });
@@ -368,12 +320,21 @@ exports.getSuggestedProfiles = async (req, res) => {
       const hasProposedToMeProposal = await Proposal.findOne({ senderId: profile.userId._id, receiverId: req.user.id });
 
       // Check if they are matched
-      const isMatched = await Proposal.exists({
+      const hasAcceptedProposal = await Proposal.exists({
         $or: [
           { senderId: req.user.id, receiverId: profile.userId._id, status: 'Accepted' },
           { senderId: profile.userId._id, receiverId: req.user.id, status: 'Accepted' }
         ]
       });
+
+      const hasAcceptedInterest = await Interest.exists({
+        $or: [
+          { senderId: req.user.id, receiverId: profile.userId._id, status: 'Accepted' },
+          { senderId: profile.userId._id, receiverId: req.user.id, status: 'Accepted' }
+        ]
+      });
+
+      const isMatched = !!(hasAcceptedProposal || hasAcceptedInterest);
 
       let conversationId = null;
       if (isMatched) {
@@ -392,7 +353,7 @@ exports.getSuggestedProfiles = async (req, res) => {
             fullName: profile.userId.fullName,
             verificationStatus: profile.userId.verificationStatus
           },
-          profilePicture: profile.profilePicture,
+          profilePicture: (profile.photoVisibility === 'approval' && !isMatched) ? '/uploads/default-avatar.png' : profile.profilePicture,
           dateOfBirth: profile.dateOfBirth,
           gender: profile.gender,
           city: profile.city,
@@ -403,7 +364,8 @@ exports.getSuggestedProfiles = async (req, res) => {
           aboutMe: profile.aboutMe
         },
         disability: otherDisability,
-        matchPercentage: Math.min(score, 100),
+        matchPercentage: compatibility.percentage,
+        compatibility: compatibility.criteria,
         isLiked: likedUserIds.includes(profile.userId._id.toString()),
         hasLikedMe: !!hasLikedMeInterest,
         requestToMeId: hasLikedMeInterest ? hasLikedMeInterest._id : null,
@@ -456,22 +418,34 @@ exports.getProfileByUserId = async (req, res) => {
     // Check if they proposed to us
     const hasProposedToMeProposal = await Proposal.findOne({ senderId: targetUserId, receiverId: req.user.id });
 
-    // Check if they are matched (Accepted proposal in either direction)
-    const isMatched = await Proposal.exists({
+    // Check if they are matched (Accepted proposal or interest in either direction)
+    const hasAcceptedProposal = await Proposal.exists({
+      $or: [
+        { senderId: req.user.id, receiverId: targetUserId, status: 'Accepted' },
+        { senderId: targetUserId, receiverId: req.user.id, status: 'Accepted' }
+      ]
+    });
+    
+    const hasAcceptedInterest = await Interest.exists({
       $or: [
         { senderId: req.user.id, receiverId: targetUserId, status: 'Accepted' },
         { senderId: targetUserId, receiverId: req.user.id, status: 'Accepted' }
       ]
     });
 
+    const isMatched = !!(hasAcceptedProposal || hasAcceptedInterest);
+
     let conversationId = null;
     if (isMatched) {
       const Conversation = require('../models/Conversation');
+      const mongoose = require('mongoose');
       const conv = await Conversation.findOne({
-        participants: { $all: [req.user.id, targetUserId] }
+        participants: { $all: [new mongoose.Types.ObjectId(req.user.id), new mongoose.Types.ObjectId(targetUserId)] }
       });
       if (conv) conversationId = conv._id;
     }
+
+    console.log(`[getProfileByUserId] target: ${targetUserId}, isMatched: ${isMatched}, conversationId: ${conversationId}, hasAcceptedProposal: ${hasAcceptedProposal}`);
 
     res.status(200).json({
       success: true,
@@ -479,11 +453,14 @@ exports.getProfileByUserId = async (req, res) => {
         user: {
           _id: user._id,
           fullName: user.fullName,
-          email: privacy && privacy.showEmail ? user.email : (privacy && privacy.hideContactDetails ? 'Hidden' : user.email),
-          mobileNumber: privacy && privacy.showMobileNumber ? user.mobileNumber : (privacy && privacy.hideContactDetails ? 'Hidden' : user.mobileNumber),
+          email: (req.user.id === targetUserId || isMatched || (privacy && privacy.showEmail && !privacy.hideContactDetails)) ? user.email : 'Hidden',
+          mobileNumber: (req.user.id === targetUserId || isMatched || (privacy && privacy.showMobileNumber && !privacy.hideContactDetails)) ? user.mobileNumber : 'Hidden',
           verificationStatus: user.verificationStatus
         },
-        profile,
+        profile: {
+          ...profile.toObject(),
+          profilePicture: (req.user.id === targetUserId || profile.photoVisibility === 'everyone' || isMatched) ? profile.profilePicture : '/uploads/default-avatar.png'
+        },
         disability,
         preferences,
         privacy,
@@ -520,10 +497,26 @@ exports.expressInterest = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Interest already expressed' });
     }
 
-    await Interest.create({
+    const interest = await Interest.create({
       senderId: req.user.id,
       receiverId
     });
+    await Notification.create({
+      userId: receiverId,
+      title: 'New Connection Request ❤️',
+      message: `${req.user.fullName} sent you a connection request.`
+    });
+    sendPush(receiverId, {
+      title: 'New Connection Request ❤️',
+      body: `${req.user.fullName} sent you a connection request.`,
+      type: 'interest',
+      data: { interestId: interest._id }
+    }).catch((error) => console.error('Interest push failed:', error.message));
+
+    if (req.io) {
+      req.io.to(receiverId.toString()).emit('newProposalReceived', { type: 'interest' });
+      req.io.to(receiverId.toString()).emit('newMessageAlert', { type: 'interest' });
+    }
 
     res.status(200).json({
       success: true,
@@ -551,9 +544,101 @@ exports.cancelInterest = async (req, res) => {
       return res.status(404).json({ success: false, message: 'No interest request found to cancel' });
     }
 
+    if (req.io) {
+      req.io.to(receiverId.toString()).emit('newProposalReceived', { type: 'interest_cancelled' });
+      req.io.to(receiverId.toString()).emit('newMessageAlert', { type: 'interest_cancelled' });
+    }
+
     res.status(200).json({
       success: true,
       message: 'Interest request cancelled successfully'
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// @desc    Remove an accepted match while preserving chat history
+// @route   DELETE /api/profiles/unfriend/:userId
+// @access  Private
+exports.unfriendUser = async (req, res) => {
+  try {
+    const currentUserId = req.user.id.toString();
+    const targetUserId = req.params.userId;
+
+    if (!mongoose.isValidObjectId(targetUserId) || targetUserId === currentUserId) {
+      return res.status(400).json({
+        success: false,
+        message: 'A valid matched user is required'
+      });
+    }
+
+    const userPair = [
+      { senderId: currentUserId, receiverId: targetUserId },
+      { senderId: targetUserId, receiverId: currentUserId }
+    ];
+    const acceptedMatch = await Proposal.exists({
+      status: 'Accepted',
+      $or: userPair
+    });
+
+    if (!acceptedMatch) {
+      return res.status(404).json({
+        success: false,
+        message: 'This user is not currently matched with you'
+      });
+    }
+
+    await Promise.all([
+      Proposal.deleteMany({ $or: userPair }),
+      Interest.deleteMany({ $or: userPair })
+    ]);
+
+    if (req.io) {
+      const payload = { userId: currentUserId };
+      req.io.to(targetUserId).emit('matchRemoved', payload);
+      req.io.to(targetUserId).emit('proposalUpdated', {
+        ...payload,
+        unfriended: true
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      message: 'Match removed successfully'
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// @desc    Update user's full name
+// @route   PUT /api/profiles/name
+// @access  Private
+exports.updateName = async (req, res) => {
+  try {
+    const { fullName } = req.body;
+    if (!fullName || fullName.trim() === '') {
+      return res.status(400).json({ success: false, message: 'Name is required' });
+    }
+    
+    const User = require('../models/User');
+    const user = await User.findById(req.user.id);
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+
+    user.fullName = fullName.trim();
+    await user.save();
+
+    res.status(200).json({
+      success: true,
+      message: 'Name updated successfully',
+      data: {
+        fullName: user.fullName
+      }
     });
   } catch (error) {
     console.error(error);

@@ -14,13 +14,15 @@ const Message = require('../models/Message');
 // @access  Private/Admin
 exports.getStats = async (req, res) => {
   try {
-    const totalUsers = await User.countDocuments({ role: 'User' });
-    const pendingProfiles = await User.countDocuments({ role: 'User', verificationStatus: 'Pending' });
-    const approvedProfiles = await User.countDocuments({ role: 'User', verificationStatus: 'Verified' });
-    const rejectedProfiles = await User.countDocuments({ role: 'User', verificationStatus: 'Rejected' });
-    const totalProposals = await Proposal.countDocuments({});
-    const activeUsers = await User.countDocuments({ role: 'User', accountStatus: 'Active' });
-    const totalReports = await Report.countDocuments({ status: 'Pending' });
+    const [totalUsers, pendingProfiles, approvedProfiles, rejectedProfiles, totalProposals, activeUsers, totalReports] = await Promise.all([
+      User.countDocuments({ role: 'User' }),
+      User.countDocuments({ role: 'User', verificationStatus: 'Pending' }),
+      User.countDocuments({ role: 'User', verificationStatus: 'Verified' }),
+      User.countDocuments({ role: 'User', verificationStatus: 'Rejected' }),
+      Proposal.countDocuments({}),
+      User.countDocuments({ role: 'User', accountStatus: 'Active' }),
+      Report.countDocuments({ status: 'Pending' })
+    ]);
 
     res.status(200).json({
       success: true,
@@ -69,8 +71,10 @@ exports.getUsers = async (req, res) => {
     // Fetch and bind profiles for each user
     const usersWithProfiles = await Promise.all(
       users.map(async (user) => {
-        const profile = await Profile.findOne({ userId: user._id });
-        const disability = await DisabilityInfo.findOne({ userId: user._id });
+        const [profile, disability] = await Promise.all([
+          Profile.findOne({ userId: user._id }),
+          DisabilityInfo.findOne({ userId: user._id })
+        ]);
         return {
           user,
           profile,
@@ -100,10 +104,12 @@ exports.getUserDetails = async (req, res) => {
       return res.status(404).json({ success: false, message: 'User not found' });
     }
 
-    const profile = await Profile.findOne({ userId: user._id });
-    const disability = await DisabilityInfo.findOne({ userId: user._id });
-    const preferences = await PartnerPreferences.findOne({ userId: user._id });
-    const privacy = await PrivacySettings.findOne({ userId: user._id });
+    const [profile, disability, preferences, privacy] = await Promise.all([
+      Profile.findOne({ userId: user._id }),
+      DisabilityInfo.findOne({ userId: user._id }),
+      PartnerPreferences.findOne({ userId: user._id }),
+      PrivacySettings.findOne({ userId: user._id })
+    ]);
 
     res.status(200).json({
       success: true,

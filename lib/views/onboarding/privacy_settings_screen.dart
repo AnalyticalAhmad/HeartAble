@@ -12,7 +12,8 @@ class PrivacySettingsScreen extends ConsumerStatefulWidget {
   const PrivacySettingsScreen({super.key});
 
   @override
-  ConsumerState<PrivacySettingsScreen> createState() => _PrivacySettingsScreenState();
+  ConsumerState<PrivacySettingsScreen> createState() =>
+      _PrivacySettingsScreenState();
 }
 
 class _PrivacySettingsScreenState extends ConsumerState<PrivacySettingsScreen> {
@@ -21,31 +22,40 @@ class _PrivacySettingsScreenState extends ConsumerState<PrivacySettingsScreen> {
   bool _hideContact = true;
 
   void _handleComplete() async {
-    final success = await ref.read(currentProfileProvider.notifier).setupPrivacy(
-          showEmail: _showEmail,
-          showPhone: _showPhone,
-          hideContactDetails: _hideContact,
-        );
+    final success =
+        await ref.read(currentProfileProvider.notifier).setupPrivacy(
+              showEmail: _showEmail,
+              showPhone: _showPhone,
+              hideContactDetails: _hideContact,
+            );
 
     if (success && mounted) {
+      await ref
+          .read(authProvider.notifier)
+          .updateOnboardingProgress('complete');
       // Refresh Auth State so it marks onboarding as completed
       await ref.read(authProvider.notifier).checkAuthSession();
+      if (!mounted) return;
       // Navigate to the dedicated Profile Complete screen
-      Navigator.pushNamedAndRemoveUntil(context, RouteNames.onboardingComplete, (route) => false);
+      Navigator.pushNamedAndRemoveUntil(
+          context, RouteNames.onboardingComplete, (route) => false);
     } else if (mounted) {
-      final error = ref.read(currentProfileProvider).error ?? 'Failed to save privacy settings';
+      final error = ref.read(currentProfileProvider).error ??
+          'Failed to save privacy settings';
       Helpers.showSnackBar(context, error, isError: true);
     }
   }
 
-  Widget buildOnboardingHeader(BuildContext context, int step, String title, String subtitle) {
+  Widget buildOnboardingHeader(
+      BuildContext context, int step, String title, String subtitle) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
             IconButton(
-              icon: const Icon(Icons.arrow_back_rounded, color: AppColors.textPrimary),
+              icon: const Icon(Icons.arrow_back_rounded,
+                  color: AppColors.textPrimary),
               onPressed: () {
                 if (Navigator.canPop(context)) {
                   Navigator.pop(context);
@@ -63,7 +73,8 @@ class _PrivacySettingsScreenState extends ConsumerState<PrivacySettingsScreen> {
                 child: LinearProgressIndicator(
                   value: step / 5.0,
                   backgroundColor: Colors.grey.shade100,
-                  valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primary),
+                  valueColor:
+                      const AlwaysStoppedAnimation<Color>(AppColors.primary),
                   minHeight: 6,
                 ),
               ),
@@ -126,7 +137,8 @@ class _PrivacySettingsScreenState extends ConsumerState<PrivacySettingsScreen> {
       ),
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSizes.p24, vertical: AppSizes.p16),
+          padding: const EdgeInsets.symmetric(
+              horizontal: AppSizes.p24, vertical: AppSizes.p16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -137,37 +149,45 @@ class _PrivacySettingsScreenState extends ConsumerState<PrivacySettingsScreen> {
                 'Control exactly who can access your contact details.',
               ),
               const SizedBox(height: AppSizes.p32),
-              
+
               // Privacy Toggles
               SwitchListTile(
-                title: const Text('Show Email Address', style: TextStyle(fontWeight: FontWeight.w600)),
-                subtitle: const Text('Visible directly to your verified matches.'),
+                title: const Text('Show Email Address',
+                    style: TextStyle(fontWeight: FontWeight.w600)),
+                subtitle:
+                    const Text('Visible directly to your verified matches.'),
                 value: _showEmail,
                 activeThumbColor: AppColors.primary,
-                onChanged: (val) {
-                  setState(() {
-                    _showEmail = val;
-                    if (val) _hideContact = false;
-                  });
-                },
+                onChanged: _hideContact
+                    ? null
+                    : (val) {
+                        setState(() {
+                          _showEmail = val;
+                        });
+                      },
               ),
               const Divider(),
               SwitchListTile(
-                title: const Text('Show Mobile Number', style: TextStyle(fontWeight: FontWeight.w600)),
-                subtitle: const Text('Allow verified users to call or text you directly.'),
+                title: const Text('Show Mobile Number',
+                    style: TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: const Text(
+                    'Allow verified users to call or text you directly.'),
                 value: _showPhone,
                 activeThumbColor: AppColors.primary,
-                onChanged: (val) {
-                  setState(() {
-                    _showPhone = val;
-                    if (val) _hideContact = false;
-                  });
-                },
+                onChanged: _hideContact
+                    ? null
+                    : (val) {
+                        setState(() {
+                          _showPhone = val;
+                        });
+                      },
               ),
               const Divider(),
               SwitchListTile(
-                title: const Text('Hide Contact Details', style: TextStyle(fontWeight: FontWeight.w600)),
-                subtitle: const Text('Require users to send proposals instead of direct contact.'),
+                title: const Text('Hide Contact Details',
+                    style: TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: const Text(
+                    'Require users to send requests instead of direct contact.'),
                 value: _hideContact,
                 activeThumbColor: AppColors.primary,
                 onChanged: (val) {
@@ -181,7 +201,7 @@ class _PrivacySettingsScreenState extends ConsumerState<PrivacySettingsScreen> {
                 },
               ),
               const Divider(),
-              
+
               // Fallback Alert
               if (_hideContact) ...[
                 const SizedBox(height: AppSizes.p16),
@@ -190,15 +210,17 @@ class _PrivacySettingsScreenState extends ConsumerState<PrivacySettingsScreen> {
                   decoration: BoxDecoration(
                     color: AppColors.primary.withValues(alpha: 0.05),
                     borderRadius: BorderRadius.circular(AppSizes.r12),
-                    border: Border.all(color: AppColors.primary.withValues(alpha: 0.15)),
+                    border: Border.all(
+                        color: AppColors.primary.withValues(alpha: 0.15)),
                   ),
                   child: const Row(
                     children: [
-                      Icon(Icons.mail_outline_rounded, color: AppColors.primary),
+                      Icon(Icons.mail_outline_rounded,
+                          color: AppColors.primary),
                       SizedBox(width: AppSizes.p12),
                       Expanded(
                         child: Text(
-                          '👉 Users will see a "Send Proposal" button instead of direct contact fields.',
+                          '👉 Users will see a "Send Request" button instead of direct contact fields.',
                           style: TextStyle(
                             fontSize: AppSizes.f14,
                             color: AppColors.primary,
@@ -210,9 +232,9 @@ class _PrivacySettingsScreenState extends ConsumerState<PrivacySettingsScreen> {
                   ),
                 ),
               ],
-              
+
               const Spacer(),
-              
+
               // Complete Button
               CustomButton(
                 text: 'Complete Setup & Connect',

@@ -9,10 +9,12 @@ final chatServiceProvider = Provider<ChatService>((ref) {
 });
 
 // 2. Active Conversations List Provider
-class ConversationListNotifier extends StateNotifier<AsyncValue<List<ConversationModel>>> {
+class ConversationListNotifier
+    extends StateNotifier<AsyncValue<List<ConversationModel>>> {
   final ChatService _chatService;
 
-  ConversationListNotifier(this._chatService) : super(const AsyncValue.loading()) {
+  ConversationListNotifier(this._chatService)
+      : super(const AsyncValue.loading()) {
     fetchConversations();
   }
 
@@ -27,8 +29,17 @@ class ConversationListNotifier extends StateNotifier<AsyncValue<List<Conversatio
   }
 }
 
-final conversationListProvider = StateNotifierProvider<ConversationListNotifier, AsyncValue<List<ConversationModel>>>((ref) {
+final conversationListProvider = StateNotifierProvider<ConversationListNotifier,
+    AsyncValue<List<ConversationModel>>>((ref) {
   return ConversationListNotifier(ref.watch(chatServiceProvider));
+});
+
+final totalUnreadMessagesProvider = Provider<int>((ref) {
+  final asyncConversations = ref.watch(conversationListProvider);
+  return asyncConversations.maybeWhen(
+    data: (list) => list.fold(0, (sum, conv) => sum + conv.unreadCount),
+    orElse: () => 0,
+  );
 });
 
 // 3. Current Active Chat Room State Class
@@ -59,15 +70,16 @@ class ActiveChatState {
 // 4. Current Active Chat Room Notifier
 class ActiveChatNotifier extends StateNotifier<ActiveChatState> {
   final ChatService _chatService;
+  final Ref _ref;
   String? _currentConversationId;
 
-  ActiveChatNotifier(this._chatService) : super(ActiveChatState());
+  ActiveChatNotifier(this._chatService, this._ref) : super(ActiveChatState());
 
   // Load chat room messages & start Socket connectivity
   Future<void> enterChatRoom(String conversationId) async {
     _currentConversationId = conversationId;
     state = state.copyWith(isLoading: true);
-    
+
     try {
       // Fetch historic messages
       final history = await _chatService.getMessages(conversationId);
@@ -75,35 +87,56 @@ class ActiveChatNotifier extends StateNotifier<ActiveChatState> {
 
       // Connect socket with callback
       _chatService.initSocket(conversationId, (MessageModel newMessage) {
+        if (!mounted) return;
         // Only append if it belongs to current active chat
         if (_currentConversationId == conversationId) {
-          final isDuplicate = state.messages.any((m) => 
-            m.id == newMessage.id || 
-            (m.id.startsWith('temp_') && m.messageText == newMessage.messageText && m.senderId == newMessage.senderId)
-          );
-          
+          final isDuplicate = state.messages.any((m) =>
+              m.id == newMessage.id ||
+              (m.id.startsWith('temp_') &&
+                  m.messageText == newMessage.messageText &&
+                  m.senderId == newMessage.senderId));
+
           if (!isDuplicate) {
             state = state.copyWith(
               messages: [...state.messages, newMessage],
             );
           } else {
             // Replace the temp message with the real one from the server
-            final updatedMessages = state.messages.map((m) => 
-                (m.id.startsWith('temp_') && m.messageText == newMessage.messageText && m.senderId == newMessage.senderId) ? newMessage : m
-            ).toList();
+            final updatedMessages = state.messages
+                .map((m) => (m.id.startsWith('temp_') &&
+                        m.messageText == newMessage.messageText &&
+                        m.senderId == newMessage.senderId)
+                    ? newMessage
+                    : m)
+                .toList();
             state = state.copyWith(messages: updatedMessages);
           }
         }
+      }, onMessagesRead: (data) {
+        if (!mounted) return;
+        if (_currentConversationId == conversationId) {
+          final readerId = data['readerId'];
+          final updatedMessages = state.messages.map((m) {
+            if (m.senderId != readerId) {
+              return m.copyWith(readStatus: true);
+            }
+            return m;
+          }).toList();
+          state = state.copyWith(messages: updatedMessages);
+        }
       });
     } catch (e) {
-      state = state.copyWith(error: e.toString(), isLoading: false);
+      if (mounted) {
+        state = state.copyWith(error: e.toString(), isLoading: false);
+      }
     }
   }
 
   // Send a message
-  void sendMessage({required String senderId, required String text, String type = 'Text'}) {
+  void sendMessage(
+      {required String senderId, required String text, String type = 'Text'}) {
     if (_currentConversationId == null) return;
-    
+
     // Optimistic update: Show message instantly in UI
     final optimisticMsg = MessageModel(
       id: 'temp_${DateTime.now().millisecondsSinceEpoch}',
@@ -114,10 +147,27 @@ class ActiveChatNotifier extends StateNotifier<ActiveChatState> {
       readStatus: false,
       createdDate: DateTime.now(),
     );
-    
+
     state = state.copyWith(
       messages: [...state.messages, optimisticMsg],
     );
+
+    final conversations = _ref.read(conversationListProvider).value;
+    if (conversations != null) {
+      final updatedConversations = conversations.map((conversation) {
+        if (conversation.id != _currentConversationId) return conversation;
+        return conversation.copyWith(
+          lastMessage: text,
+          lastMessageTime: optimisticMsg.createdDate,
+          lastMessageSenderId: senderId,
+          unreadCount: 0,
+        );
+      }).toList()
+        ..sort((first, second) =>
+            second.lastMessageTime.compareTo(first.lastMessageTime));
+      _ref.read(conversationListProvider.notifier).state =
+          AsyncValue.data(updatedConversations);
+    }
 
     _chatService.sendSocketMessage(
       conversationId: _currentConversationId!,
@@ -134,6 +184,25 @@ class ActiveChatNotifier extends StateNotifier<ActiveChatState> {
     state = ActiveChatState();
   }
 
+  // Mark current conversation messages as read
+  Future<void> markAsRead() async {
+    if (_currentConversationId == null) return;
+    await _chatService.markMessagesRead(_currentConversationId!);
+
+    // Clear unread count locally for this conversation
+    final conversations = _ref.read(conversationListProvider).value;
+    if (conversations != null) {
+      final updatedList = conversations.map((conv) {
+        if (conv.id == _currentConversationId) {
+          return conv.copyWith(unreadCount: 0);
+        }
+        return conv;
+      }).toList();
+      _ref.read(conversationListProvider.notifier).state =
+          AsyncValue.data(updatedList);
+    }
+  }
+
   @override
   void dispose() {
     leaveChatRoom();
@@ -141,6 +210,7 @@ class ActiveChatNotifier extends StateNotifier<ActiveChatState> {
   }
 }
 
-final activeChatProvider = StateNotifierProvider<ActiveChatNotifier, ActiveChatState>((ref) {
-  return ActiveChatNotifier(ref.watch(chatServiceProvider));
+final activeChatProvider =
+    StateNotifierProvider<ActiveChatNotifier, ActiveChatState>((ref) {
+  return ActiveChatNotifier(ref.watch(chatServiceProvider), ref);
 });

@@ -39,7 +39,11 @@ class _LifestylePersonalityScreenState extends ConsumerState<LifestylePersonalit
       if (profile?.smoking.isNotEmpty == true) _smoking = profile!.smoking;
       if (profile?.familyValues.isNotEmpty == true) _familyValues = profile!.familyValues;
       if (profile?.religiousPreference.isNotEmpty == true) _religiousPreference = profile!.religiousPreference;
-      _selectedTags = ['Empathic', 'Creative'];
+      if (profile?.personalityTags != null && profile!.personalityTags.isNotEmpty) {
+        _selectedTags = List<String>.from(profile.personalityTags);
+      } else {
+        _selectedTags = ['Empathic', 'Creative'];
+      }
       _isInit = true;
     }
   }
@@ -59,6 +63,7 @@ class _LifestylePersonalityScreenState extends ConsumerState<LifestylePersonalit
         'foodPreference': _foodPreference,
         'smoking': _smoking,
         'religiousPreference': _religiousPreference,
+        'personalityTags': _selectedTags,
       });
 
       if (success && mounted) {

@@ -4,6 +4,7 @@ import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_sizes.dart';
 import '../../core/utils/helpers.dart';
 import '../../providers/profile_provider.dart';
+import '../../providers/auth_provider.dart';
 import '../../routes/route_names.dart';
 import '../../widgets/custom_button.dart';
 
@@ -11,10 +12,12 @@ class PartnerPreferencesScreen extends ConsumerStatefulWidget {
   const PartnerPreferencesScreen({super.key});
 
   @override
-  ConsumerState<PartnerPreferencesScreen> createState() => _PartnerPreferencesScreenState();
+  ConsumerState<PartnerPreferencesScreen> createState() =>
+      _PartnerPreferencesScreenState();
 }
 
-class _PartnerPreferencesScreenState extends ConsumerState<PartnerPreferencesScreen> {
+class _PartnerPreferencesScreenState
+    extends ConsumerState<PartnerPreferencesScreen> {
   final _formKey = GlobalKey<FormState>();
 
   int _minAge = 26;
@@ -23,7 +26,7 @@ class _PartnerPreferencesScreenState extends ConsumerState<PartnerPreferencesScr
   String _education = 'Graduate or above';
   String _religion = 'Same religion';
   String _abilityAcceptance = 'Accept all';
-  
+
   bool _isInit = false;
 
   @override
@@ -34,10 +37,18 @@ class _PartnerPreferencesScreenState extends ConsumerState<PartnerPreferencesScr
       if (prefsState != null) {
         _minAge = prefsState.minAge > 0 ? prefsState.minAge : 26;
         _maxAge = prefsState.maxAge > 0 ? prefsState.maxAge : 34;
-        _location = prefsState.preferredCountry.isNotEmpty ? prefsState.preferredCountry : 'Same country';
-        _education = prefsState.educationPreference.isNotEmpty ? prefsState.educationPreference : 'Graduate or above';
-        _religion = prefsState.religionPreference.isNotEmpty ? prefsState.religionPreference : 'Same religion';
-        _abilityAcceptance = (prefsState.disabilityPreference.isNotEmpty) ? prefsState.disabilityPreference.first : 'Accept all';
+        _location = prefsState.preferredCountry.isNotEmpty
+            ? prefsState.preferredCountry
+            : 'Same country';
+        _education = prefsState.educationPreference.isNotEmpty
+            ? prefsState.educationPreference
+            : 'Graduate or above';
+        _religion = prefsState.religionPreference.isNotEmpty
+            ? prefsState.religionPreference
+            : 'Same religion';
+        _abilityAcceptance = (prefsState.disabilityPreference.isNotEmpty)
+            ? prefsState.disabilityPreference.first
+            : 'Accept all';
       }
       _isInit = true;
     }
@@ -45,35 +56,43 @@ class _PartnerPreferencesScreenState extends ConsumerState<PartnerPreferencesScr
 
   void _handleContinue() async {
     if (_formKey.currentState!.validate()) {
-      final success = await ref.read(currentProfileProvider.notifier).setupPreferences(
-            minAge: _minAge,
-            maxAge: _maxAge,
-            country: _location,
-            city: 'Any',
-            religion: _religion,
-            maritalStatus: 'Any',
-            preferredDisabilities: [_abilityAcceptance],
-            education: _education,
-            qualities: 'Ability acceptance: $_abilityAcceptance',
-          );
+      final success =
+          await ref.read(currentProfileProvider.notifier).setupPreferences(
+                minAge: _minAge,
+                maxAge: _maxAge,
+                country: _location,
+                city: 'Any',
+                religion: _religion,
+                maritalStatus: 'Any',
+                preferredDisabilities: [_abilityAcceptance],
+                education: _education,
+                qualities: 'Ability acceptance: $_abilityAcceptance',
+              );
 
       if (success && mounted) {
+        await ref
+            .read(authProvider.notifier)
+            .updateOnboardingProgress('photos');
+        if (!mounted) return;
         Navigator.pushNamed(context, RouteNames.onboardingPhotos);
       } else if (mounted) {
-        final error = ref.read(currentProfileProvider).error ?? 'Failed to save preferences';
+        final error = ref.read(currentProfileProvider).error ??
+            'Failed to save preferences';
         Helpers.showSnackBar(context, error, isError: true);
       }
     }
   }
 
-  Widget buildOnboardingHeader(BuildContext context, int step, String title, String subtitle) {
+  Widget buildOnboardingHeader(
+      BuildContext context, int step, String title, String subtitle) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
             IconButton(
-              icon: const Icon(Icons.arrow_back_rounded, color: AppColors.textPrimary),
+              icon: const Icon(Icons.arrow_back_rounded,
+                  color: AppColors.textPrimary),
               onPressed: () {
                 if (Navigator.canPop(context)) {
                   Navigator.pop(context);
@@ -91,7 +110,8 @@ class _PartnerPreferencesScreenState extends ConsumerState<PartnerPreferencesScr
                 child: LinearProgressIndicator(
                   value: step / 5.0,
                   backgroundColor: Colors.grey.shade100,
-                  valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primary),
+                  valueColor:
+                      const AlwaysStoppedAnimation<Color>(AppColors.primary),
                   minHeight: 6,
                 ),
               ),
@@ -170,7 +190,10 @@ class _PartnerPreferencesScreenState extends ConsumerState<PartnerPreferencesScr
             child: DropdownButton<String>(
               value: value,
               isExpanded: true,
-              items: items.map((item) => DropdownMenuItem(value: item, child: Text(item))).toList(),
+              items: items
+                  .map((item) =>
+                      DropdownMenuItem(value: item, child: Text(item)))
+                  .toList(),
               onChanged: onChanged,
             ),
           ),
@@ -193,7 +216,8 @@ class _PartnerPreferencesScreenState extends ConsumerState<PartnerPreferencesScr
       ),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: AppSizes.p24, vertical: AppSizes.p16),
+          padding: const EdgeInsets.symmetric(
+              horizontal: AppSizes.p24, vertical: AppSizes.p16),
           child: Form(
             key: _formKey,
             child: Column(
@@ -231,8 +255,10 @@ class _PartnerPreferencesScreenState extends ConsumerState<PartnerPreferencesScr
                         child: DropdownButtonHideUnderline(
                           child: DropdownButton<int>(
                             value: _minAge,
-                            items: List.generate(53, (index) => index + 18).map((age) {
-                              return DropdownMenuItem(value: age, child: Text('$age'));
+                            items: List.generate(53, (index) => index + 18)
+                                .map((age) {
+                              return DropdownMenuItem(
+                                  value: age, child: Text('$age'));
                             }).toList(),
                             onChanged: (val) {
                               if (val != null) {
@@ -248,7 +274,10 @@ class _PartnerPreferencesScreenState extends ConsumerState<PartnerPreferencesScr
                     ),
                     const Padding(
                       padding: EdgeInsets.symmetric(horizontal: 16),
-                      child: Text('to', style: TextStyle(color: AppColors.textSecondary, fontWeight: FontWeight.bold)),
+                      child: Text('to',
+                          style: TextStyle(
+                              color: AppColors.textSecondary,
+                              fontWeight: FontWeight.bold)),
                     ),
                     // Max Age selector
                     Expanded(
@@ -262,8 +291,10 @@ class _PartnerPreferencesScreenState extends ConsumerState<PartnerPreferencesScr
                         child: DropdownButtonHideUnderline(
                           child: DropdownButton<int>(
                             value: _maxAge,
-                            items: List.generate(53, (index) => index + 18).map((age) {
-                              return DropdownMenuItem(value: age, child: Text('$age'));
+                            items: List.generate(53, (index) => index + 18)
+                                .map((age) {
+                              return DropdownMenuItem(
+                                  value: age, child: Text('$age'));
                             }).toList(),
                             onChanged: (val) {
                               if (val != null) {
@@ -296,7 +327,12 @@ class _PartnerPreferencesScreenState extends ConsumerState<PartnerPreferencesScr
                 _buildDropdownField(
                   label: 'Education *',
                   value: _education,
-                  items: const ['Graduate or above', 'High School', 'Postgraduate', 'Any education'],
+                  items: const [
+                    'Graduate or above',
+                    'High School',
+                    'Postgraduate',
+                    'Any education'
+                  ],
                   onChanged: (val) {
                     if (val != null) setState(() => _education = val);
                   },
@@ -318,7 +354,12 @@ class _PartnerPreferencesScreenState extends ConsumerState<PartnerPreferencesScr
                 _buildDropdownField(
                   label: 'Ability acceptance *',
                   value: _abilityAcceptance,
-                  items: const ['Accept all', 'Matches my ability type', 'Specific disabilities only'],
+                  items: const [
+                    'Accept all',
+                    'Any disability',
+                    'Matches my ability type',
+                    'Specific disabilities only'
+                  ],
                   onChanged: (val) {
                     if (val != null) setState(() => _abilityAcceptance = val);
                   },

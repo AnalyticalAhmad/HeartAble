@@ -1,6 +1,5 @@
-import 'dart:io';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -17,7 +16,8 @@ import 'package:flutter/services.dart';
 
 class DateInputFormatter extends TextInputFormatter {
   @override
-  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+  TextEditingValue formatEditUpdate(
+      TextEditingValue oldValue, TextEditingValue newValue) {
     // Remove all non-digits
     final text = newValue.text.replaceAll(RegExp(r'[^0-9]'), '');
     if (text.length > 8) return oldValue;
@@ -53,14 +53,13 @@ class _BasicProfileScreenState extends ConsumerState<BasicProfileScreen> {
   late TextEditingController _languagesController;
   late TextEditingController _religionController;
   late TextEditingController _educationController;
-  
+
   String _selectedGender = 'Female';
-  File? _imageFile;
   Uint8List? _imageBytes;
   final _picker = ImagePicker();
   bool _isUploadingPhoto = false;
   String _photoUrl = '';
-  
+
   bool _isInit = false;
 
   @override
@@ -68,12 +67,18 @@ class _BasicProfileScreenState extends ConsumerState<BasicProfileScreen> {
     super.didChangeDependencies();
     if (!_isInit) {
       final profileState = ref.read(currentProfileProvider);
-      _dobController = TextEditingController(text: profileState.profile?.dateOfBirth ?? '');
-      _countryController = TextEditingController(text: profileState.profile?.country ?? '');
-      _cityController = TextEditingController(text: profileState.profile?.city ?? '');
-      _languagesController = TextEditingController(text: (profileState.profile?.languagesSpoken ?? []).join(', '));
-      _religionController = TextEditingController(text: profileState.profile?.religion ?? '');
-      _educationController = TextEditingController(text: profileState.profile?.education ?? '');
+      _dobController =
+          TextEditingController(text: profileState.profile?.dateOfBirth ?? '');
+      _countryController =
+          TextEditingController(text: profileState.profile?.country ?? '');
+      _cityController =
+          TextEditingController(text: profileState.profile?.city ?? '');
+      _languagesController = TextEditingController(
+          text: (profileState.profile?.languagesSpoken ?? []).join(', '));
+      _religionController =
+          TextEditingController(text: profileState.profile?.religion ?? '');
+      _educationController =
+          TextEditingController(text: profileState.profile?.education ?? '');
       _selectedGender = profileState.profile?.gender ?? 'Female';
       _isInit = true;
     }
@@ -92,32 +97,36 @@ class _BasicProfileScreenState extends ConsumerState<BasicProfileScreen> {
 
   Future<void> _pickImage() async {
     try {
-      final pickedFile = await _picker.pickImage(source: ImageSource.gallery, imageQuality: 70);
+      final pickedFile = await _picker.pickImage(
+          source: ImageSource.gallery, imageQuality: 70);
       if (pickedFile != null) {
         final bytes = await pickedFile.readAsBytes();
         setState(() {
-          _imageFile = File(pickedFile.path);
           _imageBytes = bytes;
           _isUploadingPhoto = true;
         });
-        
+
         // DEBUG: Dump all SharedPreferences keys to find the token
         final prefs = await SharedPreferences.getInstance();
         final allKeys = prefs.getKeys();
         print('=== SharedPreferences DUMP ===');
         for (final key in allKeys) {
           final val = prefs.get(key);
-          print('  key="$key" value="${val.toString().substring(0, val.toString().length > 50 ? 50 : val.toString().length)}..."');
+          print(
+              '  key="$key" value="${val.toString().substring(0, val.toString().length > 50 ? 50 : val.toString().length)}..."');
         }
         final token = prefs.getString('token');
-        print('=== token directly from prefs: ${token != null ? "FOUND (${token.substring(0, 20)}...)" : "NULL"} ===');
-        
+        print(
+            '=== token directly from prefs: ${token != null ? "FOUND (${token.substring(0, 20)}...)" : "NULL"} ===');
+
         // Force-set the token on the ApiClient
         if (token != null) {
           ref.read(apiClientProvider).setToken(token);
         }
-        
-        final success = await ref.read(currentProfileProvider.notifier).uploadPhoto(bytes, pickedFile.name);
+
+        final success = await ref
+            .read(currentProfileProvider.notifier)
+            .uploadPhoto(bytes, pickedFile.name);
         if (success && mounted) {
           final updatedProfile = ref.read(currentProfileProvider).profile;
           setState(() {
@@ -129,7 +138,8 @@ class _BasicProfileScreenState extends ConsumerState<BasicProfileScreen> {
           setState(() {
             _isUploadingPhoto = false;
           });
-          Helpers.showSnackBar(context, 'Failed to upload photo', isError: true);
+          Helpers.showSnackBar(context, 'Failed to upload photo',
+              isError: true);
         }
       }
     } catch (e) {
@@ -140,7 +150,9 @@ class _BasicProfileScreenState extends ConsumerState<BasicProfileScreen> {
   void _handleContinue() async {
     if (_formKey.currentState!.validate()) {
       if (_photoUrl.isEmpty) {
-        Helpers.showSnackBar(context, 'Please upload a profile photo to continue', isError: true);
+        Helpers.showSnackBar(
+            context, 'Please upload a profile photo to continue',
+            isError: true);
         return;
       }
 
@@ -150,7 +162,8 @@ class _BasicProfileScreenState extends ConsumerState<BasicProfileScreen> {
           .where((lang) => lang.isNotEmpty)
           .toList();
 
-      final success = await ref.read(currentProfileProvider.notifier).setupProfile({
+      final success =
+          await ref.read(currentProfileProvider.notifier).setupProfile({
         'dateOfBirth': _dobController.text.trim(),
         'gender': _selectedGender,
         'country': _countryController.text.trim(),
@@ -162,22 +175,29 @@ class _BasicProfileScreenState extends ConsumerState<BasicProfileScreen> {
       });
 
       if (success && mounted) {
+        await ref
+            .read(authProvider.notifier)
+            .updateOnboardingProgress('disability');
+        if (!mounted) return;
         Navigator.pushNamed(context, RouteNames.onboardingDisability);
       } else if (mounted) {
-        final error = ref.read(currentProfileProvider).error ?? 'Failed to save profile';
+        final error =
+            ref.read(currentProfileProvider).error ?? 'Failed to save profile';
         Helpers.showSnackBar(context, error, isError: true);
       }
     }
   }
 
-  Widget buildOnboardingHeader(BuildContext context, int step, String title, String subtitle) {
+  Widget buildOnboardingHeader(
+      BuildContext context, int step, String title, String subtitle) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
             IconButton(
-              icon: const Icon(Icons.arrow_back_rounded, color: AppColors.textPrimary),
+              icon: const Icon(Icons.arrow_back_rounded,
+                  color: AppColors.textPrimary),
               onPressed: () {
                 if (Navigator.canPop(context)) {
                   Navigator.pop(context);
@@ -195,7 +215,8 @@ class _BasicProfileScreenState extends ConsumerState<BasicProfileScreen> {
                 child: LinearProgressIndicator(
                   value: step / 5.0,
                   backgroundColor: Colors.grey.shade100,
-                  valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primary),
+                  valueColor:
+                      const AlwaysStoppedAnimation<Color>(AppColors.primary),
                   minHeight: 6,
                 ),
               ),
@@ -260,7 +281,8 @@ class _BasicProfileScreenState extends ConsumerState<BasicProfileScreen> {
       ),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: AppSizes.p24, vertical: AppSizes.p16),
+          padding: const EdgeInsets.symmetric(
+              horizontal: AppSizes.p24, vertical: AppSizes.p16),
           child: Form(
             key: _formKey,
             child: Column(
@@ -273,7 +295,7 @@ class _BasicProfileScreenState extends ConsumerState<BasicProfileScreen> {
                   'Let’s set up your basic matrimonial profile, $fullName.',
                 ),
                 const SizedBox(height: AppSizes.p32),
-                
+
                 // Photo Picker Circle
                 GestureDetector(
                   onTap: _pickImage,
@@ -286,16 +308,18 @@ class _BasicProfileScreenState extends ConsumerState<BasicProfileScreen> {
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           color: AppColors.inputBackground,
-                          border: Border.all(color: AppColors.primary, width: 2),
+                          border:
+                              Border.all(color: AppColors.primary, width: 2),
                           image: _imageBytes != null
                               ? DecorationImage(
-                                  image: MemoryImage(_imageBytes!), 
+                                  image: MemoryImage(_imageBytes!),
                                   fit: BoxFit.cover,
                                 )
                               : null,
                         ),
                         child: _imageBytes == null
-                            ? const Icon(Icons.add_a_photo_outlined, color: AppColors.primary, size: 40)
+                            ? const Icon(Icons.add_a_photo_outlined,
+                                color: AppColors.primary, size: 40)
                             : null,
                       ),
                       if (_isUploadingPhoto)
@@ -306,7 +330,8 @@ class _BasicProfileScreenState extends ConsumerState<BasicProfileScreen> {
                             shape: BoxShape.circle,
                             color: Colors.black.withValues(alpha: 0.4),
                           ),
-                          child: const CircularProgressIndicator(color: Colors.white),
+                          child: const CircularProgressIndicator(
+                              color: Colors.white),
                         ),
                     ],
                   ),
@@ -314,10 +339,11 @@ class _BasicProfileScreenState extends ConsumerState<BasicProfileScreen> {
                 const SizedBox(height: AppSizes.p8),
                 const Text(
                   'Upload Profile Photo *',
-                  style: TextStyle(fontSize: AppSizes.f12, color: AppColors.textSecondary),
+                  style: TextStyle(
+                      fontSize: AppSizes.f12, color: AppColors.textSecondary),
                 ),
                 const SizedBox(height: AppSizes.p32),
-                
+
                 // Date of Birth Field
                 CustomTextField(
                   label: 'Date of Birth *',
@@ -327,7 +353,8 @@ class _BasicProfileScreenState extends ConsumerState<BasicProfileScreen> {
                   keyboardType: TextInputType.number,
                   inputFormatters: [DateInputFormatter()],
                   suffixIcon: IconButton(
-                    icon: const Icon(Icons.edit_calendar_rounded, color: AppColors.primary),
+                    icon: const Icon(Icons.edit_calendar_rounded,
+                        color: AppColors.primary),
                     onPressed: () async {
                       // Parse existing date if valid
                       DateTime initialDate = DateTime(2000, 1, 1);
@@ -343,41 +370,70 @@ class _BasicProfileScreenState extends ConsumerState<BasicProfileScreen> {
                         }
                       }
 
-                      final DateTime? pickedDate = await showDatePicker(
+                      showCupertinoModalPopup(
                         context: context,
-                        initialDate: initialDate,
-                        firstDate: DateTime(1950),
-                        lastDate: DateTime.now().subtract(const Duration(days: 365 * 18)), // 18+ years only
-                        builder: (context, child) {
-                          return Theme(
-                            data: Theme.of(context).copyWith(
-                              colorScheme: const ColorScheme.light(
-                                primary: AppColors.primary,
-                                onPrimary: Colors.white,
-                                onSurface: AppColors.textPrimary,
-                              ),
+                        builder: (BuildContext builderContext) {
+                          return Container(
+                            height: 250,
+                            color: Colors.white,
+                            child: Column(
+                              children: [
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    CupertinoButton(
+                                      child: const Text('Cancel',
+                                          style: TextStyle(color: Colors.red)),
+                                      onPressed: () =>
+                                          Navigator.of(builderContext).pop(),
+                                    ),
+                                    CupertinoButton(
+                                      child: const Text('Done',
+                                          style: TextStyle(
+                                              color: AppColors.primary)),
+                                      onPressed: () =>
+                                          Navigator.of(builderContext).pop(),
+                                    ),
+                                  ],
+                                ),
+                                Expanded(
+                                  child: CupertinoDatePicker(
+                                    mode: CupertinoDatePickerMode.date,
+                                    initialDateTime: initialDate,
+                                    minimumDate: DateTime(1950),
+                                    maximumDate: DateTime.now().subtract(
+                                        const Duration(days: 365 * 18)),
+                                    onDateTimeChanged: (DateTime newDate) {
+                                      final day = newDate.day
+                                          .toString()
+                                          .padLeft(2, '0');
+                                      final month = newDate.month
+                                          .toString()
+                                          .padLeft(2, '0');
+                                      final year = newDate.year.toString();
+                                      setState(() {
+                                        _dobController.text =
+                                            "$day/$month/$year";
+                                      });
+                                    },
+                                  ),
+                                ),
+                              ],
                             ),
-                            child: child!,
                           );
                         },
                       );
-                      if (pickedDate != null) {
-                        final day = pickedDate.day.toString().padLeft(2, '0');
-                        final month = pickedDate.month.toString().padLeft(2, '0');
-                        final year = pickedDate.year.toString();
-                        setState(() {
-                          _dobController.text = "$day/$month/$year";
-                        });
-                      }
                     },
                   ),
                   validator: (value) {
-                    if (value == null || value.trim().isEmpty) return 'Date of Birth is required';
+                    if (value == null || value.trim().isEmpty)
+                      return 'Date of Birth is required';
                     return null;
                   },
                 ),
                 const SizedBox(height: AppSizes.p20),
-                
+
                 // Gender Select Field
                 Align(
                   alignment: Alignment.centerLeft,
@@ -416,44 +472,48 @@ class _BasicProfileScreenState extends ConsumerState<BasicProfileScreen> {
                   ),
                 ),
                 const SizedBox(height: AppSizes.p20),
-                
+
                 // Country
                 CustomTextField(
                   label: 'Country *',
                   hint: 'e.g. Pakistan',
                   controller: _countryController,
                   prefixIcon: Icons.public_outlined,
-                  validator: (value) => Validators.validateRequired(value, 'Country'),
+                  validator: (value) =>
+                      Validators.validateRequired(value, 'Country'),
                 ),
                 const SizedBox(height: AppSizes.p20),
-                
+
                 // City
                 CustomTextField(
                   label: 'City *',
                   hint: 'e.g. Lahore',
                   controller: _cityController,
                   prefixIcon: Icons.location_city_outlined,
-                  validator: (value) => Validators.validateRequired(value, 'City'),
+                  validator: (value) =>
+                      Validators.validateRequired(value, 'City'),
                 ),
                 const SizedBox(height: AppSizes.p20),
-                
+
                 // Religion
                 CustomTextField(
                   label: 'Religion *',
                   hint: 'e.g. Islam',
                   controller: _religionController,
                   prefixIcon: Icons.church_outlined,
-                  validator: (value) => Validators.validateRequired(value, 'Religion'),
+                  validator: (value) =>
+                      Validators.validateRequired(value, 'Religion'),
                 ),
                 const SizedBox(height: AppSizes.p20),
-                
+
                 // Education
                 CustomTextField(
                   label: 'Education *',
                   hint: 'e.g. Bachelors in Computer Science',
                   controller: _educationController,
                   prefixIcon: Icons.school_outlined,
-                  validator: (value) => Validators.validateRequired(value, 'Education'),
+                  validator: (value) =>
+                      Validators.validateRequired(value, 'Education'),
                 ),
                 const SizedBox(height: AppSizes.p20),
 
@@ -464,12 +524,13 @@ class _BasicProfileScreenState extends ConsumerState<BasicProfileScreen> {
                   controller: _languagesController,
                   prefixIcon: Icons.translate_outlined,
                   validator: (value) {
-                    if (value == null || value.trim().isEmpty) return 'Please add at least one language';
+                    if (value == null || value.trim().isEmpty)
+                      return 'Please add at least one language';
                     return null;
                   },
                 ),
                 const SizedBox(height: AppSizes.p32),
-                
+
                 // Save Button
                 CustomButton(
                   text: 'Save & Continue',
